@@ -8,7 +8,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-  <ItemGroup>
+  <PropertyGroup>
+    <LocalBleProject>$(MSBuildThisFileDirectory)..\..\BleBridge.Libraries\BleBridge.Net.InfoStaDev\src\BleBridge.Net.InfoStaDev.csproj</LocalBleProject>
+    <UseLocalBleLibraries Condition="'$(UseLocalBleLibraries)' == '' and '$(Configuration)' == 'Debug' and Exists('$(LocalBleProject)')">true</UseLocalBleLibraries>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(UseLocalBleLibraries)' == 'true'">
+    <ProjectReference Include="$(LocalBleProject)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseLocalBleLibraries)' != 'true'">
     <PackageReference Include="BleBridge.Net.InfoStaDev" Version="0.1.0-preview.1" />
   </ItemGroup>
 </Project>
