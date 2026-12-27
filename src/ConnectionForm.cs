@@ -1,0 +1,251 @@
+using System.Text;
+using System.Threading.Channels;
+using BleApi.Discover.net.DataContracts;
+using KettlerDevices = BleBridge.Net.InfoStaDev.BledDevicesHelper;
+
+internal sealed class ConnectionForm : Form
+{
+    private sealed record BikeChoice(BthLeDeviceInfo Device)
+    {
+        public override string ToString() => Device.PropertyFriendlyName;
+    }
+
+    private readonly ComboBox bikes = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
+    private readonly Button refresh = new() { Text = "Actualiser", AutoSize = true };
+    private readonly Button connect = new() { Text = "Connecter", AutoSize = true, Enabled = false };
+    private readonly CheckBox allowWrites = new() { Text = "Autoriser les écritures", AutoSize = true, Checked = true };
+    private readonly CheckBox allowLan = new() { Text = "Autoriser ROUVY sur le réseau local", AutoSize = true };
+    private readonly CheckBox traceRouvy = new() { Text = "Afficher les trames DIRCON brutes", AutoSize = true };
+    private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(400, 0) };
+    private readonly Label powerStatus = new() { AutoSize = true };
+    private const int MaxLogCharacters = 100_000;
+    private readonly Channel<string> pendingLogs = Channel.CreateBounded<string>(
+        new BoundedChannelOptions(1000) { FullMode = BoundedChannelFullMode.DropOldest });
+    private readonly System.Windows.Forms.Timer logTimer = new() { Interval = 150 };
+    private readonly TextBox journal = new()
+    {
+        Dock = DockStyle.Fill,
+        Multiline = true,
+        ReadOnly = true,
+        ScrollBars = ScrollBars.Both,
+        WordWrap = false,
+        Font = new Font(FontFamily.GenericMonospace, 9)
+    };
+    private CancellationTokenSource? activeConnection;
+    private Task? operation;
+    private bool closing;
+
+    internal ConnectionForm()
+    {
+        Text = "Racer S Bridge";
+        Font = SystemFonts.MessageBoxFont!;
+        AutoScaleMode = AutoScaleMode.Font;
+        ClientSize = new Size(680, 460);
+        MinimumSize = new Size(520, 360);
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MaximizeBox = false;
+        StartPosition = FormStartPosition.CenterScreen;
+
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1 };
+        var picker = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        picker.Controls.AddRange([bikes, refresh]);
+        layout.Controls.Add(new Label { Text = "Vélo Bluetooth", AutoSize = true });
+        layout.Controls.Add(picker);
+        layout.Controls.Add(allowWrites);
+        layout.Controls.Add(allowLan);
+        layout.Controls.Add(traceRouvy);
+        layout.Controls.Add(connect);
+        layout.Controls.Add(status);
+        layout.Controls.Add(powerStatus);
+        layout.Controls.Add(new Label { Text = "Journal", AutoSize = true });
+        layout.Controls.Add(journal);
+        layout.RowCount = 10;
+        for (int row = 0; row < layout.RowCount - 1; row++)
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        Controls.Add(layout);
+        logTimer.Tick += (_, _) => AppendLogs();
+        logTimer.Start();
+        AcceptButton = connect;
+
+        bikes.SelectedIndexChanged += (_, _) => connect.Enabled = bikes.SelectedIndex >= 0;
+        Shown += (_, _) => operation = RefreshAsync();
+        refresh.Click += (_, _) => operation = RefreshAsync();
+        connect.Click += (_, _) =>
+        {
+            if (activeConnection is { } connection)
+            {
+                connect.Enabled = false;
+                status.Text = "Déconnexion en cours…";
+                connection.Cancel();
+            }
+            else
+            {
+                operation = ConnectAsync();
+            }
+        };
+    }
+
+    internal TextWriter CreateLogWriter(TextWriter console) => new LogWriter(console, pendingLogs.Writer);
+
+    private sealed class LogWriter(TextWriter console, ChannelWriter<string> queue) : TextWriter
+    {
+        public override Encoding Encoding => console.Encoding;
+
+        public override void WriteLine(string? value)
+        {
+            console.WriteLine(value);
+            if (value is not null)
+                queue.TryWrite(value);
+        }
+    }
+
+    private void AppendLogs()
+    {
+        if (!pendingLogs.Reader.TryRead(out var line))
+            return;
+
+        var batch = new StringBuilder().AppendLine(line);
+        while (batch.Length < MaxLogCharacters && pendingLogs.Reader.TryRead(out line))
+            batch.AppendLine(line);
+
+        journal.AppendText(batch.ToString());
+        if (journal.TextLength > MaxLogCharacters)
+        {
+            int cutoff = journal.Text.IndexOf('\n', journal.TextLength - MaxLogCharacters);
+            if (cutoff >= 0)
+            {
+                journal.Select(0, cutoff + 1);
+                journal.SelectedText = string.Empty;
+            }
+        }
+
+        journal.Select(journal.TextLength, 0);
+        journal.ScrollToCaret();
+    }
+
+    private async Task RefreshAsync()
+    {
+        refresh.Enabled = false;
+        connect.Enabled = false;
+        status.Text = "Recherche des vélos connus de Windows…";
+        try
+        {
+            var selectedPath = (bikes.SelectedItem as BikeChoice)?.Device.DevicePath;
+            var devices = await Task.Run(() => KettlerDevices.GetBLEDevices()
+                .Where(device => !string.IsNullOrWhiteSpace(device.PropertyFriendlyName))
+                .DistinctBy(device => device.DevicePath)
+                .OrderBy(device => device.PropertyFriendlyName)
+                .Select(device => new BikeChoice(device)).ToArray());
+
+            Console.WriteLine($"Bluetooth | {devices.Length} périphérique(s) connu(s) de Windows.");
+            bikes.Items.Clear();
+            bikes.Items.AddRange(devices);
+            int selected = Array.FindIndex(devices, choice => choice.Device.DevicePath == selectedPath);
+            if (selected < 0)
+                selected = Array.FindIndex(devices, choice =>
+                    string.Equals(choice.Device.PropertyFriendlyName, "RACER S", StringComparison.OrdinalIgnoreCase));
+            bikes.SelectedIndex = selected;
+            status.Text = devices.Length == 0
+                ? "Aucun périphérique Bluetooth LE connu de Windows."
+                : "Sélectionnez le vélo, puis cliquez sur Connecter.";
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"Bluetooth | {error.Message}");
+            status.Text = error.Message;
+        }
+        finally
+        {
+            refresh.Enabled = true;
+            connect.Enabled = bikes.SelectedIndex >= 0;
+        }
+    }
+
+    private async Task ConnectAsync()
+    {
+        if (bikes.SelectedItem is not BikeChoice choice)
+            return;
+
+        using var stop = new CancellationTokenSource();
+        activeConnection = stop;
+        bool write = allowWrites.Checked;
+        bool trace = traceRouvy.Checked;
+        bool lan = allowLan.Checked;
+        string mode = write ? "écriture autorisée" : "lecture seule";
+        Console.WriteLine($"Mode de connexion : {mode}.");
+        bikes.Enabled = refresh.Enabled = connect.Enabled = allowWrites.Enabled = traceRouvy.Enabled = allowLan.Enabled = false;
+        status.Text = $"Connexion à {choice}…";
+        var measurements = new Progress<string>(message =>
+        {
+            if (activeConnection == stop && !stop.IsCancellationRequested && !closing && !IsDisposed)
+                powerStatus.Text = message;
+        });
+        var progress = new Progress<string>(message =>
+        {
+            if (activeConnection == stop && !stop.IsCancellationRequested && !closing && !IsDisposed)
+            {
+                status.Text = $"{message} Mode : {mode}.";
+                connect.Text = "Déconnecter";
+                connect.Enabled = true;
+                AcceptButton = null;
+            }
+        });
+        try
+        {
+            await Task.Run(async () =>
+            {
+                using var bike = await RacerSBike.ConnectAsync(choice.Device, write, stop.Token);
+                stop.Token.ThrowIfCancellationRequested();
+                await DirconSimulator.RunAsync(bike, trace, lan, stop.Token, progress, measurements);
+                stop.Token.ThrowIfCancellationRequested();
+            });
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            status.Text = "Vélo déconnecté.";
+            Console.WriteLine("Kettler | Vélo déconnecté.");
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error.Message);
+            status.Text = error.Message;
+        }
+        finally
+        {
+            activeConnection = null;
+            powerStatus.Text = string.Empty;
+            connect.Text = "Connecter";
+            AcceptButton = connect;
+            bikes.Enabled = refresh.Enabled = allowWrites.Enabled = traceRouvy.Enabled = allowLan.Enabled = true;
+            connect.Enabled = bikes.SelectedIndex >= 0;
+        }
+    }
+
+    protected override async void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (operation is not { IsCompleted: false })
+            return;
+
+        e.Cancel = true;
+        if (closing)
+            return;
+
+        closing = true;
+        Enabled = false;
+        activeConnection?.Cancel();
+        await operation;
+        Close();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            logTimer.Dispose();
+            journal.Font.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}
