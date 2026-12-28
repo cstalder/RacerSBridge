@@ -10,7 +10,7 @@ public sealed class RouvyWorkoutCommandTests
     [TestMethod]
     public void DecodesPowerTarget(string hex, int watts)
     {
-        Assert.IsTrue(VirtualShifting.TryDecodeCommand(Convert.FromHexString(hex), out var command));
+        Assert.IsTrue(RideRemoteMessages.TryDecodeCommand(Convert.FromHexString(hex), out var command));
         Assert.AreEqual(watts, command.Watts);
         Assert.IsNull(command.Grade);
         Assert.IsNull(command.GearRatio);
@@ -22,7 +22,7 @@ public sealed class RouvyWorkoutCommandTests
     [TestMethod]
     public void DecodesRouteGradient(string hex, int grade)
     {
-        Assert.IsTrue(VirtualShifting.TryDecodeCommand(Convert.FromHexString(hex), out var command));
+        Assert.IsTrue(RideRemoteMessages.TryDecodeCommand(Convert.FromHexString(hex), out var command));
         Assert.AreEqual(grade, command.Grade);
         Assert.IsNull(command.Watts);
     }
@@ -32,7 +32,7 @@ public sealed class RouvyWorkoutCommandTests
     [TestMethod]
     public void DecodesRouteGearRatio(string hex, double ratio)
     {
-        Assert.IsTrue(VirtualShifting.TryDecodeCommand(Convert.FromHexString(hex), out var command));
+        Assert.IsTrue(RideRemoteMessages.TryDecodeCommand(Convert.FromHexString(hex), out var command));
         Assert.AreEqual(ratio, command.GearRatio);
         Assert.IsNull(command.Watts);
     }
@@ -40,8 +40,8 @@ public sealed class RouvyWorkoutCommandTests
     [TestMethod]
     public void AcceptsPhysicalParametersWithoutChangingPower()
     {
-        Assert.IsTrue(VirtualShifting.TryDecodeCommand(Convert.FromHexString("3F08011001220650EE0558943C"), out var command));
-        Assert.AreEqual(default(VirtualShifting.Command), command);
+        Assert.IsTrue(RideRemoteMessages.TryDecodeCommand(Convert.FromHexString("3F08011001220650EE0558943C"), out var command));
+        Assert.AreEqual(default(RideRemoteMessages.Command), command);
     }
     [DataRow("3F0801100A2203108F")]
     [DataRow("3F0802100122021064")]
@@ -49,7 +49,7 @@ public sealed class RouvyWorkoutCommandTests
     [TestMethod]
     public void RejectsInvalidOrUnsupportedWorkoutCommand(string hex)
     {
-        Assert.IsFalse(VirtualShifting.TryDecodeCommand(Convert.FromHexString(hex), out _));
+        Assert.IsFalse(RideRemoteMessages.TryDecodeCommand(Convert.FromHexString(hex), out _));
     }
     [DataRow("3F08011001220410646801", true, 100)]
     [DataRow("3F080110012208106450EE0558943C", false, 100)]
@@ -57,7 +57,7 @@ public sealed class RouvyWorkoutCommandTests
     [TestMethod]
     public void ReportsUnknownFieldsAndStillDecodesKnownPower(string hex, bool expectedUnknown, int watts)
     {
-        Assert.IsTrue(VirtualShifting.TryDecodeCommand(
+        Assert.IsTrue(RideRemoteMessages.TryDecodeCommand(
             Convert.FromHexString(hex), out var command, out bool hasUnknownFields));
         Assert.AreEqual(expectedUnknown, hasUnknownFields);
         Assert.AreEqual(watts, command.Watts);

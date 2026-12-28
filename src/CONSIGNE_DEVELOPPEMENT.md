@@ -38,10 +38,29 @@ Sélectionner le vélo Bluetooth dans la fenêtre et cliquer sur **Connecter**. 
 
 La passerelle estime la vitesse à partir de la cadence pour la télémétrie, sur la base de 18 km/h à 85 tr/min. La cible reste entre 25 et 600 W et la commande varie au maximum de 20 W par mise à jour. En parcours, la cible brute vaut 25 W + 65 × max(0, rapport − 0,75) + 20 × pente (%).
 
+L’annonce réseau expose FTMS (`0x1826`) et Cycling Power (`0x1818`). Cycling Power Measurement (`0x2A63`) publie séparément la puissance mesurée du Racer S pour les applications proposant une source **Secondary Power**. Le Racer S signale la position capteur `0x0C` (roue arrière) ; MyWhoosh peut filtrer cette source, car sa case indique pédale ou pédalier. Dans MyWhoosh, utiliser le mode **LAN** pour le trainer virtuel, puis vérifier si le Racer S apparaît dans **Secondary Power**.
+
 Chaque notification de bouton est journalisée. La case **Autoriser les écritures** est cochée par défaut pour appliquer les consignes au vélo et envoyer les touches à Rouvy. La décocher avant de se connecter pour utiliser le mode lecture seule.
 
-## Validation
+## Commandes intégrées et validation
 
-- Avec le Racer S, les watts et la cadence affichés dans Rouvy varient quand on pédale et correspondent aux mesures du vélo.
-- Sur un parcours, une pente reçue entraîne une mise à jour de la consigne et un changement d’effort perceptible. En cas de déconnexion, les mesures périmées et les écritures cessent.
-- Dans Zwift sur le même PC, tester d’abord **Source de puissance**, puis **Résistance**. Consigner le résultat indépendamment du test Rouvy.
+Pour Rouvy seul, lancer `dotnet test tests/RacerSBridge.Tests --filter FullyQualifiedName~Rouvy`. Les tests unitaires de `RouvyRemoteTests.cs` couvrent l’annonce FC82, l’identité, RideOn 0201 et le filtrage des abonnements. La télécommande utilise son propre nom ASCII. Les trois longueurs imbriquées de la réponse d’identité dépendent de ce nom. Un test d’intégration local vérifie le relais des palettes. `RouvyWorkoutCommandTests.cs` couvre les consignes de puissance, de pente et de rapport.
+
+Avec **Autoriser les écritures**, sélectionner **Racer S Virtual** (36866) dans **Smart trainer** et **Zwift SF2** (36867) dans **Remote control** de Rouvy. Les noms d’instance mDNS doivent être distincts pour éviter que les enregistrements SRV et TXT se remplacent en cache. La commande annonce FC82 et manufacturer-data=4A0908FC82. Son identité interne est rétablie à Zwift SF2. Avec Racer S Virtual Remote, les abonnements et RideOn 0201 ont abouti sans que la commande apparaisse dans Rouvy. La reconnaissance du modèle reste à confirmer. RideOn 0201 laisse les palettes à la télécommande séparée. RideOn 0204 sur le vélo donne priorité au relais intégré de Zwift pour éviter les doubles appuis. Une seule application peut piloter le vélo à la fois.
+
+Le test d’intégration de `ZwiftTests.cs` utilise le serveur DIRCON sur une connexion TCP locale et un vélo simulé. Il rejoue la découverte des services, les abonnements, RideOn et les requêtes GET observées lors du couplage. Il vérifie les quatre appuis et relâchements, le maintien après cinq secondes, le désabonnement et la déconnexion. Un test distinct inspecte le contenu de l’annonce mDNS. Pour lancer ces tests depuis la racine, utiliser `dotnet test tests/RacerSBridge.Tests --filter FullyQualifiedName~ZwiftTests`. La validation dans Zwift avec les palettes physiques reste manuelle.
+
+Les tests unitaires dédiés à Zwift sont dans `tests/RacerSBridge.Tests/ZwiftTests.cs`. Ils couvrent RideOn 0204, les mesures, les réponses GET d’identité, de configuration des palettes et de batterie enregistrées lors du couplage, ainsi que les acquittements SET.
+
+Pour Zwift et MyWhoosh, sélectionner Racer S Virtual. Avec les écritures autorisées, le vélo annonce FC82 avec FTMS et Cycling Power. Les services 0001 et FC82 partagent les caractéristiques 0002, 0003 et 0004. Vérifier la détection des deux annonces dans Rouvy et Zwift.
+
+Après RideOn 0204, Zwift accepte la réponse minimale à GET 000800 avec la version du protocole et les deux blocs de capacités. Les champs d’identité supplémentaires ont provoqué une erreur de décodage. GET 1024 décrit les quatre palettes. GET 771 indique 100 % pour le contrôleur virtuel alimenté en permanence. Après abonnement à 0002, le bridge envoie les appuis et relâchements et répète l’état relâché après cinq secondes d’inactivité.
+
+- Rouvy : changement de braquet par les palettes confirmé.
+- MyWhoosh : connexion LAN confirmée.
+- Zwift : commandes visibles le 28 décembre 2026. Le journal confirme un rapport de 1,68 et une consigne de 85 W. Vérifier les appuis + et − en parcours et le changement de rapport.
+- Vérifier la puissance, la cadence et la résistance en roulant. En cas de déconnexion, les mesures périmées et les écritures doivent cesser.
+
+## Nommage du protocole Ride Remote
+
+Le code qui encode et décode les messages Ride Remote (handshake, commandes de l’entraîneur, mesures et informations d’équipement) est nommé RideRemoteMessages. Ne pas le nommer VirtualShifting : ce nom réduit à tort son rôle au changement virtuel de vitesses et le rattache trop fortement au Racer S. RideRemoteProtocol reste responsable des boutons et des échanges DIRCON Ride Remote.

@@ -22,7 +22,7 @@ internal static class RideRemoteProtocol
     }
 
     internal static byte[] DirconButtonPayload(uint pressed) =>
-        [..VirtualShifting.Uuid(2).ToByteArray(bigEndian: true), ..EncodeButtons(pressed)];
+        [..RideRemoteMessages.Uuid(2).ToByteArray(bigEndian: true), ..EncodeButtons(pressed)];
 
     internal static bool AllowsRequest(byte type, ushort id, int length) => type switch
     {
@@ -61,7 +61,8 @@ internal static class RideRemoteProtocol
 
     internal static byte[] Identity =>
     [
-        0x3c, 0x08, 0x00, 0x12, 0x0f, 0x0a, 0x0d, 0x1a, 0x09,
+        0x3c, 0x08, 0x00, 0x12, (byte)(DeviceName.Length + 6),
+        0x0a, (byte)(DeviceName.Length + 4), 0x1a, (byte)DeviceName.Length,
         ..System.Text.Encoding.ASCII.GetBytes(DeviceName), 0x50, LeftController
     ];
 }

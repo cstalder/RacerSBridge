@@ -43,7 +43,7 @@ internal static class DirconSimulator
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         using var listener = new TcpListener(IPAddress.Any, port);
         listener.Start();
-        using var discovery = new LocalTrainerDiscovery(name, port, isRemote);
+        using var discovery = new LocalTrainerDiscovery(name, port, bike.UseNetworkButtons, isRemote);
         if (isRemote)
             Console.WriteLine($"DIRCON | Chercher {name} dans Remote control.");
         else
@@ -51,7 +51,7 @@ internal static class DirconSimulator
             Console.WriteLine(allowLan
                 ? $"DIRCON | Chercher {Name} dans Smart trainer sur le PC ou sur le réseau local."
                 : $"DIRCON | Chercher {Name} dans Smart trainer sur ce PC.");
-            progress.Report($"Vélo connecté. Sélectionnez {Name} dans ROUVY.");
+            progress.Report($"Vélo connecté. Sélectionnez {Name} dans le simulateur.");
         }
 
         var server = DirconServer.RunAsync(listener, name, allowLan,
@@ -63,15 +63,16 @@ internal static class DirconSimulator
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
     }
 
-    private static async Task ServeAsync(NetworkStream stream, RacerSBike bike, bool traceRouvy, IProgress<string> measurements, CancellationToken stopping, bool isRemote)
+    internal static async Task ServeAsync(NetworkStream stream, RacerSBike bike, bool traceRouvy, IProgress<string> measurements, CancellationToken stopping, bool isRemote = false)
     {
         using var session = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         var token = session.Token;
         using var writeLock = new SemaphoreSlim(1);
-        VirtualShifting.Command lastReportedTarget = default;
+        RideRemoteMessages.Command lastReportedTarget = default;
         double lastSentRpm = double.NaN;
         // -1 means the client has not supplied a subscription on this connection.
         int bikeDataEnabled = -1;
+        int cyclingPowerEnabled = 0;
         int shiftingDataEnabled = 0;
         bool shiftingResponsesEnabled = false;
         bool zwift = false;
@@ -81,8 +82,7 @@ internal static class DirconSimulator
         var buttonUpdates = isRemote ? SendButtonsAsync() : Task.CompletedTask;
         bool Relay(uint mask) => !token.IsCancellationRequested &&
             (Volatile.Read(ref shiftingDataEnabled) & 1) != 0 && buttons.Writer.TryWrite(mask);
-        if (isRemote)
-            bike.RelayNetworkButton = Relay;
+        if (isRemote) bike.RelayNetworkButton = Relay;
         byte[] header = new byte[6];
         try
         {
@@ -101,7 +101,7 @@ internal static class DirconSimulator
                 byte type = header[1];
                 byte sequence = header[2];
                 if (traceRouvy)
-                    Console.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] ROUVY → wrapper | DIRCON type={type:X2} séq={sequence} longueur={payload.Length} | {Convert.ToHexString(header)} {Convert.ToHexString(payload)}");
+                    Console.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] Client → bridge | DIRCON type={type:X2} séq={sequence} longueur={payload.Length} | {Convert.ToHexString(header)} {Convert.ToHexString(payload)}");
                 ushort id = payload.Length >= 16 ? BinaryPrimitives.ReadUInt16BigEndian(payload.AsSpan(2)) : (ushort)0;
                 if (id != 0 && !payload.AsSpan(0, 16).SequenceEqual(Uuid(id)))
                     id = 0;
@@ -118,8 +118,8 @@ internal static class DirconSimulator
                     case 1 when isRemote:
                         response = Uuid(RideRemoteProtocol.Service);
                         break;
-                    case 2 when isRemote && id == RideRemoteProtocol.Service:
-                        response = [..Uuid(id), ..Uuid(3), 2, ..Uuid(2), 4, ..Uuid(4), 9];
+                    case 2 when id == RideRemoteProtocol.Service && bike.UseNetworkButtons:
+                        response = [..Uuid(id), ..Uuid(3), 2, ..Uuid(2), 4, ..Uuid(4), isRemote ? (byte)9 : (byte)4];
                         break;
                     case 3 when isRemote && id == 4:
                         response = [..Uuid(4), ..RideRemoteProtocol.Identity];
@@ -127,18 +127,27 @@ internal static class DirconSimulator
                     case 7 when isRemote:
                         break;
                     case 1:
-                        response = bike.Identity.Characteristics.Any()
-                            ? [..Uuid(0x1826), ..Uuid(1), ..Uuid(TrainerIdentity.Service)]
-                            : [..Uuid(0x1826), ..Uuid(1)];
+                        var services = new List<byte>(Uuid(0x1826));
+                        services.AddRange(Uuid(0x1818));
+                        services.AddRange(Uuid(1));
+                        if (bike.Identity.Characteristics.Any())
+                            services.AddRange(Uuid(TrainerIdentity.Service));
+                        if (bike.UseNetworkButtons)
+                            services.AddRange(Uuid(RideRemoteProtocol.Service));
+                        response = services.ToArray();
                         break;
                     case 2 when id == 0x1826:
                         response = [..Uuid(0x1826), ..Uuid(0x2acc), 1, ..Uuid(0x2ad2), 4,
                             ..Uuid(0x2ad9), 6, ..Uuid(0x2ada), 4, ..Uuid(0x2ad8), 1];
+                        break;
+                    case 2 when id == 0x1818:
+                        response = [..Uuid(0x1818), ..Uuid(0x2a63), 4, ..Uuid(0x2a65), 1];
                         if (bike.Identity.SensorLocation.HasValue)
                             response = [..response, ..Uuid(TrainerIdentity.SensorLocationId), 1];
                         break;
                     case 2 when id == 1:
-                        response = [..Uuid(1), ..Uuid(3), 2, ..Uuid(2), 4, ..Uuid(4), 8];
+                        Console.WriteLine("DIRCON | Découverte du service trainer 0001.");
+                        response = [..Uuid(1), ..Uuid(3), 2, ..Uuid(2), 4, ..Uuid(4), 4];
                         break;
                     case 2 when id == TrainerIdentity.Service && bike.Identity.Characteristics.Any():
                         var deviceInformation = new List<byte>(Uuid(id));
@@ -162,12 +171,15 @@ internal static class DirconSimulator
                         response = [..Uuid(id), ..Ftms.Features];
                         response[20] |= 0x08; // FTMS target power setting supported.
                         break;
+                    case 3 when id == 0x2a65:
+                        response = [..Uuid(id), 0, 0, 0, 0];
+                        break;
                     case 3 when id == 0x2ad8:
                         response = [..Uuid(id), 0, 0, 0, 0, 1, 0];
                         BinaryPrimitives.WriteInt16LittleEndian(response.AsSpan(16), RacerSBike.MinimumWatts);
                         BinaryPrimitives.WriteInt16LittleEndian(response.AsSpan(18), RacerSBike.MaximumWatts);
                         break;
-                    case 5 when id is 0x2ad2 or 0x2ad9 or 0x2ada or 2 or 4:
+                    case 5 when id is 0x2ad2 or 0x2a63 or 0x2ad9 or 0x2ada or 2 or 4:
                         // Clients can omit the enable flag or send a two-byte GATT CCCD value.
                         int subscription = payload.Length switch
                         {
@@ -184,6 +196,8 @@ internal static class DirconSimulator
                         }
                         if (id == 0x2ad2)
                             Volatile.Write(ref bikeDataEnabled, subscription);
+                        if (id == 0x2a63)
+                            Volatile.Write(ref cyclingPowerEnabled, subscription);
                         if (id == 2)
                             Volatile.Write(ref shiftingDataEnabled, subscription);
                         if (id == 4)
@@ -194,9 +208,9 @@ internal static class DirconSimulator
                     case 4 when id == 3 && payload.Length > 16:
                         ushort channel = shiftingResponsesEnabled ? (ushort)4 : (ushort)2;
                         bool canReply = shiftingResponsesEnabled || Volatile.Read(ref shiftingDataEnabled) > 0;
-                        if (VirtualShifting.TryHandshake(payload.AsSpan(16), out var handshake))
+                        if (RideRemoteMessages.TryHandshake(payload.AsSpan(16), out var handshake))
                         {
-                            Volatile.Write(ref zwift, VirtualShifting.UsesZwiftProfile(payload.AsSpan(16)));
+                            Volatile.Write(ref zwift, RideRemoteMessages.UsesZwiftProfile(payload.AsSpan(16)));
                             if (!isRemote && bike.UseNetworkButtons)
                             {
                                 if (zwift && buttonUpdates.IsCompleted)
@@ -218,9 +232,11 @@ internal static class DirconSimulator
                         {
                             await SendAsync(type, sequence, 0, Uuid(id));
                             if (canReply && payload[16] == 0)
-                                await SendAsync(6, 0, 0, [..Uuid(channel), ..VirtualShifting.ClientServerConfiguration]);
+                                await SendAsync(6, 0, 0, [..Uuid(channel), ..RideRemoteMessages.ClientServerConfiguration]);
                             continue;
                         }
+                        if (zwift && payload[16] == 0)
+                            Console.WriteLine($"DIRCON | Zwift GET {Convert.ToHexString(payload.AsSpan(16))}");
                         if (isRemote)
                         {
                             if (!RideRemoteProtocol.TryRespond(payload.AsSpan(16), out var reply))
@@ -233,9 +249,11 @@ internal static class DirconSimulator
                                 await SendAsync(6, 0, 0, [..Uuid(channel), ..reply]);
                             continue;
                         }
-                        if (VirtualShifting.TryGetInformation(payload.AsSpan(16),
+                        if (RideRemoteMessages.TryGetInformation(payload.AsSpan(16),
                             Volatile.Read(ref target).GearRatio, out var information, zwift))
                         {
+                            if (zwift)
+                                Console.WriteLine($"DIRCON | Réponse trainer {Convert.ToHexString(information)} sur {channel:X4}, abonné={canReply}");
                             await SendAsync(type, sequence, 0, Uuid(id));
                             if (canReply)
                                 await SendAsync(6, 0, 0, [..Uuid(channel), ..information]);
@@ -248,7 +266,7 @@ internal static class DirconSimulator
                             break;
                         }
 
-                        if (!VirtualShifting.TryDecodeCommand(payload.AsSpan(16), out var command, out bool hasUnknownFields))
+                        if (!RideRemoteMessages.TryDecodeCommand(payload.AsSpan(16), out var command, out bool hasUnknownFields))
                         {
                             status = 5;
                             break;
@@ -268,10 +286,10 @@ internal static class DirconSimulator
                         LogRouvyTarget(command.Watts, command.Grade, command.GearRatio);
                         await SendAsync(type, sequence, 0, Uuid(id));
                         if (zwift && canReply && !hasUnknownFields &&
-                            VirtualShifting.TrySetResponse(payload.AsSpan(16), out var ack))
+                            RideRemoteMessages.TrySetResponse(payload.AsSpan(16), out var ack))
                             await SendAsync(6, 0, 0, [..Uuid(channel), ..ack]);
                         else if (canReply && command.GearRatio is not null)
-                            await SendAsync(6, 0, 0, [..Uuid(channel), ..VirtualShifting.GearInformation(shiftingTarget.GearRatio)]);
+                            await SendAsync(6, 0, 0, [..Uuid(channel), ..RideRemoteMessages.GearInformation(shiftingTarget.GearRatio)]);
                         continue;
                     case 4 when id == 0x2ad9 && payload.Length > 16:
                         await SendAsync(type, sequence, 0, Uuid(id));
@@ -340,8 +358,25 @@ internal static class DirconSimulator
         {
             try
             {
-                await foreach (uint mask in buttons.Reader.ReadAllAsync(token))
+                while (!token.IsCancellationRequested)
                 {
+                    using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    idle.CancelAfter(TimeSpan.FromSeconds(5));
+                    uint mask;
+                    try
+                    {
+                        mask = await buttons.Reader.ReadAsync(idle.Token);
+                    }
+                    catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                    {
+                        if (Volatile.Read(ref zwift) && (Volatile.Read(ref shiftingDataEnabled) & 1) != 0)
+                            await SendAsync(6, 0, 0, RideRemoteProtocol.DirconButtonPayload(0));
+                        continue;
+                    }
+                    catch (System.Threading.Channels.ChannelClosedException)
+                    {
+                        break;
+                    }
                     if ((Volatile.Read(ref shiftingDataEnabled) & 1) == 0)
                         continue;
                     await SendAsync(6, 0, 0, RideRemoteProtocol.DirconButtonPayload(mask));
@@ -370,7 +405,7 @@ internal static class DirconSimulator
 
         void LogRouvyTarget(int? watts = null, int? grade = null, double? ratio = null)
         {
-            var updated = new VirtualShifting.Command(
+            var updated = new RideRemoteMessages.Command(
                 watts ?? lastReportedTarget.Watts,
                 grade ?? lastReportedTarget.Grade,
                 ratio ?? lastReportedTarget.GearRatio);
@@ -383,7 +418,7 @@ internal static class DirconSimulator
             string powerText = updated.Watts is int power ? $"{power} W" : "—";
             double sentRpm = Volatile.Read(ref lastSentRpm);
             string cadenceText = double.IsNaN(sentRpm) ? "—" : $"{sentRpm:0.#} tr/min";
-            Console.WriteLine($"Consigne ROUVY | Gear: {gearText} | Pente: {gradeText} | Puissance: {powerText} | Dernière cadence envoyée: {cadenceText}");
+            Console.WriteLine($"Consigne simulateur | Gear: {gearText} | Pente: {gradeText} | Puissance: {powerText} | Dernière cadence envoyée: {cadenceText}");
         }
 
         async Task SendUpdatesAsync()
@@ -391,7 +426,8 @@ internal static class DirconSimulator
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
             bool? wasPedalling = null;
             while (await timer.WaitForNextTickAsync(token))
-                if (Volatile.Read(ref bikeDataEnabled) > 0 || Volatile.Read(ref shiftingDataEnabled) > 0)
+                if (Volatile.Read(ref bikeDataEnabled) > 0 || Volatile.Read(ref cyclingPowerEnabled) > 0 ||
+                    Volatile.Read(ref shiftingDataEnabled) > 0)
                 {
                     TrainerTarget current = Volatile.Read(ref target);
                     byte[] data;
@@ -413,17 +449,19 @@ internal static class DirconSimulator
                         await SendAsync(6, 0, 0, [..Uuid(0x2ad2), ..data]);
                         Volatile.Write(ref lastSentRpm, rpm);
                     }
+                    if (Volatile.Read(ref cyclingPowerEnabled) > 0)
+                        await SendAsync(6, 0, 0, [..Uuid(0x2a63), 0, 0, data[6], data[7]]);
                     if (Volatile.Read(ref shiftingDataEnabled) > 0)
                     {
-                        await SendAsync(6, 0, 0, [..Uuid(2), ..VirtualShifting.EncodeMeasurements(data, Volatile.Read(ref zwift))]);
+                        await SendAsync(6, 0, 0, [..Uuid(2), ..RideRemoteMessages.EncodeMeasurements(data, Volatile.Read(ref zwift))]);
                         Volatile.Write(ref lastSentRpm, Math.Truncate(rpm));
                     }
                     string targetText = targetWatts is int targetPower ? $"{targetPower} W" : "—";
-                    measurements.Report($"Puissance envoyée à ROUVY : {watts} W  |  Consigne Kettler : {targetText}  |  {rpm:0.#} tr/min");
+                    measurements.Report($"Puissance envoyée au simulateur : {watts} W  |  Consigne Kettler : {targetText}  |  {rpm:0.#} tr/min");
                     bool pedalling = watts != 0 || rpm != 0;
                     if (wasPedalling != pedalling)
                     {
-                        Console.WriteLine($"DIRCON | Mesures envoyées à ROUVY : {watts} W, {rpm:0.#} tr/min.");
+                        Console.WriteLine($"DIRCON | Mesures envoyées au simulateur : {watts} W, {rpm:0.#} tr/min.");
                         wasPedalling = pedalling;
                     }
                 }
@@ -443,5 +481,5 @@ internal static class DirconSimulator
     }
 
     private static byte[] Uuid(ushort id) =>
-        (id is >= 1 and <= 4 ? VirtualShifting.Uuid(id) : Ftms.Uuid(id)).ToByteArray(bigEndian: true);
+        (id is >= 1 and <= 4 ? RideRemoteMessages.Uuid(id) : Ftms.Uuid(id)).ToByteArray(bigEndian: true);
 }

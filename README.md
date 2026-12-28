@@ -11,3 +11,7 @@ dotnet build RacerSBridge.sln -c Release
 dotnet test tests/RacerSBridge.Tests -c Release
 dotnet run --project src/RacerSBridge.csproj
 ```
+
+## Logs
+
+Each application session writes a complete UTF-8 log file to `%LOCALAPPDATA%\RacerSBridge\Logs`. The filename includes the session start time.

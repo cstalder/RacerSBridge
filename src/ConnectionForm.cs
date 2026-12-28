@@ -14,7 +14,7 @@ internal sealed class ConnectionForm : Form
     private readonly Button refresh = new() { Text = "Actualiser", AutoSize = true };
     private readonly Button connect = new() { Text = "Connecter", AutoSize = true, Enabled = false };
     private readonly CheckBox allowWrites = new() { Text = "Autoriser les écritures", AutoSize = true, Checked = true };
-    private readonly CheckBox allowLan = new() { Text = "Autoriser ROUVY sur le réseau local", AutoSize = true };
+    private readonly CheckBox allowLan = new() { Text = "Autoriser les connexions sur le réseau local", AutoSize = true };
     private readonly CheckBox traceRouvy = new() { Text = "Afficher les trames DIRCON brutes", AutoSize = true };
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(400, 0) };
     private readonly Label powerStatus = new() { AutoSize = true };
@@ -86,10 +86,12 @@ internal sealed class ConnectionForm : Form
         };
     }
 
-    internal TextWriter CreateLogWriter(TextWriter console) => new LogWriter(console, pendingLogs.Writer);
+    internal TextWriter CreateLogWriter(TextWriter console, TextWriter? file = null) => new LogWriter(console, pendingLogs.Writer, file);
 
-    private sealed class LogWriter(TextWriter console, ChannelWriter<string> queue) : TextWriter
+    private sealed class LogWriter(TextWriter console, ChannelWriter<string> queue, TextWriter? file) : TextWriter
     {
+        private bool fileWriteFailed;
+
         public override Encoding Encoding => console.Encoding;
 
         public override void WriteLine(string? value)
@@ -97,6 +99,30 @@ internal sealed class ConnectionForm : Form
             console.WriteLine(value);
             if (value is not null)
                 queue.TryWrite(value);
+            if (file is not null)
+            {
+                string? warning = null;
+                lock (file)
+                {
+                    if (!fileWriteFailed)
+                    {
+                        try
+                        {
+                            file.WriteLine(value);
+                        }
+                        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ObjectDisposedException)
+                        {
+                            fileWriteFailed = true;
+                            warning = $"Journal fichier interrompu : {error.Message}";
+                        }
+                    }
+                }
+                if (warning is not null)
+                {
+                    console.WriteLine(warning);
+                    queue.TryWrite(warning);
+                }
+            }
         }
     }
 
