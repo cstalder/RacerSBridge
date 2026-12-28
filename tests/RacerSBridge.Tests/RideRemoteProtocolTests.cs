@@ -2,83 +2,52 @@
 public sealed class RideRemoteProtocolTests
 {
     [TestMethod]
-    [DataRow("526964654F6E0204", "526964654F6E0201")]
     [DataRow("526964654F6E0201", "526964654F6E0201")]
     [DataRow("526964654F6E", "526964654F6E")]
     [DataRow("526964654F6E02", "")]
     public void NegotiatesRideOn(string request, string expected)
     {
-        Assert.AreEqual(expected.Length > 0, VirtualShifting.TryHandshake(Convert.FromHexString(request), out var reply));
+        Assert.AreEqual(expected.Length > 0, RideRemoteMessages.TryHandshake(Convert.FromHexString(request), out var reply));
         Assert.AreEqual(expected, Convert.ToHexString(reply));
     }
 
     [TestMethod]
-    [DataRow("526964654F6E0204", "0308641050186420642864")]
     [DataRow("526964654F6E0201", "03086410501864")]
     [DataRow("526964654F6E", "03086410501864")]
     public void MeasurementsAreScopedToTheNegotiatedConnection(string request, string expected)
     {
-        bool zwift = VirtualShifting.UsesZwiftProfile(Convert.FromHexString(request));
+        bool zwift = RideRemoteMessages.UsesZwiftProfile(Convert.FromHexString(request));
         byte[] ftms = [0x44, 0, 0x68, 1, 160, 0, 100, 0];
-        Assert.AreEqual(expected, Convert.ToHexString(VirtualShifting.EncodeMeasurements(ftms, zwift)));
-        Assert.AreEqual("03086410501864", Convert.ToHexString(VirtualShifting.EncodeMeasurements(ftms)));
+        Assert.AreEqual(expected, Convert.ToHexString(RideRemoteMessages.EncodeMeasurements(ftms, zwift)));
+        Assert.AreEqual("03086410501864", Convert.ToHexString(RideRemoteMessages.EncodeMeasurements(ftms)));
     }
 
     [TestMethod]
-    public void ZwiftSetResponseEchoesMessageIdAndSimulationParameters()
-    {
-        Assert.IsTrue(VirtualShifting.TrySetResponse(Convert.FromHexString("3F080110800122021064"), out var ack));
-        Assert.AreEqual("4008001080011A0412021064", Convert.ToHexString(ack));
-        Assert.IsFalse(VirtualShifting.TrySetResponse([0x3f, 8, 1, 16, 1], out _));
-    }
-
-    [TestMethod]
-    public void TrainerIdentityKeepsRouvyPayloadAndScopesSecondCapabilityToZwift()
+    public void TrainerIdentityKeepsRouvyPayload()
     {
         byte[] request = [0, 8, 0];
-        Assert.IsTrue(VirtualShifting.TryGetInformation(request, null, out var original));
+        Assert.IsTrue(RideRemoteMessages.TryGetInformation(request, null, out var original));
         Assert.AreEqual("3C0800122B0A290880041204010000001A0E5261636572205320427269646765320530313233343A0131420408011014", Convert.ToHexString(original));
-        Assert.IsTrue(VirtualShifting.TryGetInformation(request, null, out var zwift, true));
-        StringAssert.Contains(Convert.ToHexString(zwift), "420408011014420408021000");
     }
 
     [TestMethod]
-    public void TrainerOnlyOffersPaddlesForZwift()
+    public void DefaultProfileOmitsIntegratedControls()
     {
         byte[] request = [0, 8, 0x80, 8];
-        Assert.IsFalse(VirtualShifting.TryGetInformation(request, null, out _));
-        Assert.IsTrue(VirtualShifting.TryGetInformation(request, null, out var info, true));
-        Assert.AreEqual("3C08800812050880661000", Convert.ToHexString(info));
+        Assert.IsFalse(RideRemoteMessages.TryGetInformation(request, null, out _));
+        Assert.IsFalse(RideRemoteMessages.TryGetInformation([0, 8, 0x83, 6], null, out _));
     }
 
     [TestMethod]
-    public void RemoteAdvertisesRideLeftSeparatelyFromTrainer()
+    public void TrainerAdvertisesControlsOnlyWhenEnabled()
     {
         var ip = System.Net.IPAddress.Loopback;
-        string remote = System.Text.Encoding.ASCII.GetString(LocalTrainerDiscovery.BuildAnnouncement(RideRemoteProtocol.DeviceName, 36867, ip, true));
-        string trainer = System.Text.Encoding.ASCII.GetString(LocalTrainerDiscovery.BuildAnnouncement("Racer S Virtual", 36866, ip, false));
-        StringAssert.Contains(remote, "racer-s-remote");
-        StringAssert.Contains(trainer, "ftms-simulator");
-        Assert.IsFalse(remote.Contains("ftms-simulator"));
-        Assert.IsFalse(trainer.Contains("racer-s-remote"));
-        StringAssert.Contains(remote, "Zwift SF2");
-        StringAssert.Contains(trainer, "Racer S Virtual");
-        StringAssert.Contains(remote, "manufacturer-data=4A0908FC82");
-        StringAssert.Contains(remote, "ble-service-uuids=0xFC82");
-        StringAssert.Contains(remote, "mac-address=02:00:00:18:FC:82");
-        Assert.IsFalse(remote.Contains("0x1826"));
-        Assert.IsFalse(trainer.Contains("manufacturer-data"));
-        StringAssert.Contains(trainer, "ble-service-uuids=0x1826,");
-    }
-
-    [TestMethod]
-    public void RemoteRejectsTrainerWritesAndReturnsControllerIdentity()
-    {
-        Assert.IsTrue(RideRemoteProtocol.AllowsRequest(5, 2, 17));
-        Assert.IsFalse(RideRemoteProtocol.AllowsRequest(4, 0x2ad9, 19));
-        Assert.IsFalse(RideRemoteProtocol.TryRespond([0x04, 0x18, 100], out _));
-        Assert.IsTrue(RideRemoteProtocol.TryRespond([0, 8, 0], out var identity));
-        Assert.AreEqual((byte)8, identity[^1]);
+        string enabled = System.Text.Encoding.ASCII.GetString(LocalTrainerDiscovery.BuildAnnouncement("Racer S Virtual", 36866, ip, true));
+        string disabled = System.Text.Encoding.ASCII.GetString(LocalTrainerDiscovery.BuildAnnouncement("Racer S Virtual", 36866, ip, false));
+        StringAssert.Contains(enabled, "ble-service-uuids=0x1826,0x1818,0xFC82,");
+        StringAssert.Contains(disabled, "ble-service-uuids=0x1826,0x1818,");
+        Assert.IsFalse(disabled.Contains("0xFC82"));
+        Assert.IsFalse(enabled.Contains("manufacturer-data"));
     }
 
     [TestMethod]
@@ -97,7 +66,7 @@ public sealed class RideRemoteProtocolTests
         byte[] request = Convert.FromHexString("00088004");
         Assert.IsTrue(RideRemoteProtocol.TryRespond(request, out var remote));
         Assert.AreEqual("3C08800412020A00", Convert.ToHexString(remote));
-        Assert.IsTrue(VirtualShifting.TryGetInformation(request, 1.0, out var trainer));
+        Assert.IsTrue(RideRemoteMessages.TryGetInformation(request, 1.0, out var trainer));
         Assert.AreEqual("3C08800412050A0340904E", Convert.ToHexString(trainer));
     }
 

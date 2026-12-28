@@ -8,10 +8,12 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="MSTest" Version="3.6.4" />
-    <Compile Include="../../src/VirtualShifting.cs" Link="VirtualShifting.cs" />
+    <Compile Include="../../src/RideRemoteMessages.cs" Link="RideRemoteMessages.cs" />
     <Compile Include="../../src/RideRemoteProtocol.cs" Link="RideRemoteProtocol.cs" />
     <Compile Include="../../src/LocalTrainerDiscovery.cs" Link="LocalTrainerDiscovery.cs" />
     <Compile Include="../../src/DirconServer.cs" Link="DirconServer.cs" />
+    <Compile Include="../../src/DirconSimulator.cs" Link="DirconSimulator.cs" />
+    <Compile Include="../../src/Ftms.cs" Link="Ftms.cs" />
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
     <Compile Include="../../src/KettlerPowerTarget.cs" Link="KettlerPowerTarget.cs" />
   </ItemGroup>

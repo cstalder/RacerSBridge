@@ -1,6 +1,7 @@
 internal static class RideRemoteProtocol
 {
-    internal const string DeviceName = "Zwift SF2";
+    internal const string DeviceName = "Racer S Virtual";
+    internal const string RemoteInstance = DeviceName + " Remote";
     internal const ushort Service = 0xfc82;
     internal const byte LeftController = 0x08;
 
@@ -22,13 +23,13 @@ internal static class RideRemoteProtocol
     }
 
     internal static byte[] DirconButtonPayload(uint pressed) =>
-        [..VirtualShifting.Uuid(2).ToByteArray(bigEndian: true), ..EncodeButtons(pressed)];
+        [..RideRemoteMessages.Uuid(2).ToByteArray(bigEndian: true), ..EncodeButtons(pressed)];
 
     internal static bool AllowsRequest(byte type, ushort id, int length) => type switch
     {
         1 or 7 => length == 0,
-        2 => id == Service && length == 16,
-        3 => id == 4 && length == 16,
+        2 => id == Service && length == 16 || id == TrainerIdentity.Service && length == 16,
+        3 => id == 4 && length == 16 || id is 0x2a29 or 0x2a24 or 0x2a25 or 0x2a26 or 0x2a27 or 0x2a28 && length == 16,
         4 => id == 3 && length > 16,
         5 => id is 2 or 4 && length is >= 16 and <= 18,
         _ => false
@@ -61,7 +62,8 @@ internal static class RideRemoteProtocol
 
     internal static byte[] Identity =>
     [
-        0x3c, 0x08, 0x00, 0x12, 0x0f, 0x0a, 0x0d, 0x1a, 0x09,
+        0x3c, 0x08, 0x00, 0x12, (byte)(DeviceName.Length + 6),
+        0x0a, (byte)(DeviceName.Length + 4), 0x1a, (byte)DeviceName.Length,
         ..System.Text.Encoding.ASCII.GetBytes(DeviceName), 0x50, LeftController
     ];
 }

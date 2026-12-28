@@ -14,8 +14,11 @@ internal sealed class ConnectionForm : Form
     private readonly Button refresh = new() { Text = "Actualiser", AutoSize = true };
     private readonly Button connect = new() { Text = "Connecter", AutoSize = true, Enabled = false };
     private readonly CheckBox allowWrites = new() { Text = "Autoriser les écritures", AutoSize = true, Checked = true };
-    private readonly CheckBox allowLan = new() { Text = "Autoriser ROUVY sur le réseau local", AutoSize = true };
+    private readonly CheckBox allowLan = new() { Text = "Autoriser les connexions sur le réseau local", AutoSize = true };
     private readonly CheckBox traceRouvy = new() { Text = "Afficher les trames DIRCON brutes", AutoSize = true };
+    private readonly BridgeSettings settings = BridgeSettings.Load();
+    private readonly NumericUpDown wattsPerGear = new() { Minimum = 0, Maximum = 500, DecimalPlaces = 1, Increment = 1, Width = 90 };
+    private readonly NumericUpDown wattsPerGrade = new() { Minimum = 0, Maximum = 500, DecimalPlaces = 1, Increment = 1, Width = 90 };
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(400, 0) };
     private readonly Label powerStatus = new() { AutoSize = true };
     private const int MaxLogCharacters = 100_000;
@@ -54,6 +57,14 @@ internal sealed class ConnectionForm : Form
         layout.Controls.Add(allowWrites);
         layout.Controls.Add(allowLan);
         layout.Controls.Add(traceRouvy);
+        var powerFormula = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        wattsPerGear.Value = (decimal)Math.Clamp(settings.WattsPerGearRatio, 0, 500);
+        wattsPerGrade.Value = (decimal)Math.Clamp(settings.WattsPerGradePercent, 0, 500);
+        powerFormula.Controls.AddRange([new Label { Text = "Watts par unité de rapport", AutoSize = true, Padding = new Padding(0, 6, 0, 0) }, wattsPerGear,
+            new Label { Text = "Watts par % de pente", AutoSize = true, Padding = new Padding(8, 6, 0, 0) }, wattsPerGrade]);
+        layout.Controls.Add(powerFormula);
+        wattsPerGear.ValueChanged += (_, _) => SavePowerSettings();
+        wattsPerGrade.ValueChanged += (_, _) => SavePowerSettings();
         layout.Controls.Add(connect);
         layout.Controls.Add(status);
         layout.Controls.Add(powerStatus);
@@ -68,7 +79,15 @@ internal sealed class ConnectionForm : Form
         logTimer.Start();
         AcceptButton = connect;
 
-        bikes.SelectedIndexChanged += (_, _) => connect.Enabled = bikes.SelectedIndex >= 0;
+        bikes.SelectedIndexChanged += (_, _) =>
+        {
+            connect.Enabled = bikes.SelectedIndex >= 0;
+            if (bikes.SelectedItem is BikeChoice selectedBike && settings.SelectedBikeName != selectedBike.Device.PropertyFriendlyName)
+            {
+                settings.SelectedBikeName = selectedBike.Device.PropertyFriendlyName;
+                settings.Save();
+            }
+        };
         Shown += (_, _) => operation = RefreshAsync();
         refresh.Click += (_, _) => operation = RefreshAsync();
         connect.Click += (_, _) =>
@@ -86,10 +105,12 @@ internal sealed class ConnectionForm : Form
         };
     }
 
-    internal TextWriter CreateLogWriter(TextWriter console) => new LogWriter(console, pendingLogs.Writer);
+    internal TextWriter CreateLogWriter(TextWriter console, TextWriter? file = null) => new LogWriter(console, pendingLogs.Writer, file);
 
-    private sealed class LogWriter(TextWriter console, ChannelWriter<string> queue) : TextWriter
+    private sealed class LogWriter(TextWriter console, ChannelWriter<string> queue, TextWriter? file) : TextWriter
     {
+        private bool fileWriteFailed;
+
         public override Encoding Encoding => console.Encoding;
 
         public override void WriteLine(string? value)
@@ -97,6 +118,30 @@ internal sealed class ConnectionForm : Form
             console.WriteLine(value);
             if (value is not null)
                 queue.TryWrite(value);
+            if (file is not null)
+            {
+                string? warning = null;
+                lock (file)
+                {
+                    if (!fileWriteFailed)
+                    {
+                        try
+                        {
+                            file.WriteLine(value);
+                        }
+                        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ObjectDisposedException)
+                        {
+                            fileWriteFailed = true;
+                            warning = $"Journal fichier interrompu : {error.Message}";
+                        }
+                    }
+                }
+                if (warning is not null)
+                {
+                    console.WriteLine(warning);
+                    queue.TryWrite(warning);
+                }
+            }
         }
     }
 
@@ -124,6 +169,13 @@ internal sealed class ConnectionForm : Form
         journal.ScrollToCaret();
     }
 
+    private void SavePowerSettings()
+    {
+        settings.WattsPerGearRatio = (double)wattsPerGear.Value;
+        settings.WattsPerGradePercent = (double)wattsPerGrade.Value;
+        settings.Save();
+    }
+
     private async Task RefreshAsync()
     {
         refresh.Enabled = false;
@@ -142,6 +194,9 @@ internal sealed class ConnectionForm : Form
             bikes.Items.Clear();
             bikes.Items.AddRange(devices);
             int selected = Array.FindIndex(devices, choice => choice.Device.DevicePath == selectedPath);
+            if (selected < 0)
+                selected = Array.FindIndex(devices, choice =>
+                    string.Equals(choice.Device.PropertyFriendlyName, settings.SelectedBikeName, StringComparison.OrdinalIgnoreCase));
             if (selected < 0)
                 selected = Array.FindIndex(devices, choice =>
                     string.Equals(choice.Device.PropertyFriendlyName, "RACER S", StringComparison.OrdinalIgnoreCase));

@@ -10,9 +10,8 @@ internal sealed class LocalTrainerDiscovery : IDisposable
     private const string Service = "_wahoo-fitness-tnp._tcp.local";
     private readonly UdpClient udp;
     private readonly byte[] announcement;
-    private readonly bool isRemote;
 
-    internal LocalTrainerDiscovery(string name, ushort port, bool remote = false)
+    internal LocalTrainerDiscovery(string name, ushort port, bool networkControls = false, bool remote = false)
     {
         var address = NetworkInterface.GetAllNetworkInterfaces()
             .Where(nic => nic.OperationalStatus == OperationalStatus.Up)
@@ -24,8 +23,7 @@ internal sealed class LocalTrainerDiscovery : IDisposable
             .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork)
             ?? throw new InvalidOperationException("Aucune interface IPv4 avec passerelle réseau active.");
 
-        isRemote = remote;
-        announcement = BuildAnnouncement(name, port, address, remote);
+        announcement = BuildAnnouncement(name, port, address, networkControls, remote);
         udp = new UdpClient(AddressFamily.InterNetwork);
         try
         {
@@ -39,17 +37,21 @@ internal sealed class LocalTrainerDiscovery : IDisposable
         Console.WriteLine($"mDNS | {name} sur {address}, port TCP {port}");
     }
 
-    internal static byte[] BuildAnnouncement(string name, ushort port, IPAddress address, bool remote)
+    internal static byte[] BuildAnnouncement(string name, ushort port, IPAddress address, bool networkControls = false, bool remote = false)
     {
         string instance = $"{name}.{Service}";
         string host = remote ? "racer-s-remote.local" : "ftms-simulator.local";
         byte[] portBytes = new byte[6];
         BinaryPrimitives.WriteUInt16BigEndian(portBytes.AsSpan(4), port);
+        string services = networkControls ? "0x1826,0x1818,0xFC82" : "0x1826,0x1818";
         byte[] txt = remote
-            ? [.. Label("ble-service-uuids=0xFC82"), .. Label("manufacturer-data=4A0908FC82"),
+            ? [.. Label("ble-service-uuids=0xFC82"),
+               .. Label("manufacturer-data=4A0908FC82"),
                .. Label("serial-number=01235"), .. Label("mac-address=02:00:00:18:FC:82")]
-            : [.. Label($"ble-service-uuids=0x1826,{VirtualShifting.ServiceUuid}"),
-               .. Label("serial-number=01234"), .. Label("mac-address=02:00:00:18:26:01")];
+            : [
+            .. Label($"ble-service-uuids={services},{RideRemoteMessages.ServiceUuid}"),
+            .. Label("serial-number=01234"), .. Label("mac-address=02:00:00:18:26:01")
+        ];
         return [
             0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 3,
             .. Record(Service, 12, false, DnsName(instance)),
@@ -72,9 +74,6 @@ internal sealed class LocalTrainerDiscovery : IDisposable
 
     internal async Task RunAsync(CancellationToken token)
     {
-        // Keep periodic announcements for the two endpoints out of phase.
-        if (isRemote)
-            await Task.Delay(1500, token);
         var multicast = new IPEndPoint(Group, 5353);
         await udp.SendAsync(announcement, multicast, token);
         var receive = udp.ReceiveAsync(token).AsTask();
@@ -96,8 +95,6 @@ internal sealed class LocalTrainerDiscovery : IDisposable
             if (packet.Buffer.Length < 12 || (packet.Buffer[2] & 0x80) != 0 ||
                 packet.Buffer.AsSpan(12).IndexOf(serviceName) < 0)
                 continue;
-            if (isRemote)
-                await Task.Delay(100, token);
             await udp.SendAsync(announcement, multicast, token);
         }
     }

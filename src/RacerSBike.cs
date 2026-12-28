@@ -177,8 +177,8 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
             : (buttons.Left != 0 ? "Gauche " : "Droite ") + (buttons.Left + buttons.Right > 0 ? "+" : "−");
         string detail = mask == 0 ? "aucun envoi"
             : !write ? "lecture seule"
-            : (RelayNetworkButton ?? RelayTrainerButton)?.Invoke(mask) == true ? "en file DIRCON"
-            : $"non transmis, vérifie la connexion de {RideRemoteProtocol.DeviceName}";
+            : (RelayTrainerButton ?? RelayNetworkButton)?.Invoke(mask) == true ? "en file DIRCON"
+            : "non transmis, vérifie la connexion des commandes";
         Console.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] Kettler | {action} — {detail}.");
     }
 

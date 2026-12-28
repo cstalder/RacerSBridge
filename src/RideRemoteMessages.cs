@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-internal static class VirtualShifting
+internal static class RideRemoteMessages
 {
     // GET 0x10: no optional data-change notifications enabled.
     internal static byte[] ClientServerConfiguration => [0x3c, 8, 0x10, 0x12, 2, 8, 0];
@@ -153,18 +153,22 @@ internal static class VirtualShifting
             case 0:
                 var device = new List<byte>();
                 AddMeasurement(device, 0x08, zwift ? 0x201u : 0x200u);
-                AddBytes(device, 0x12, [1, 0, 0, 0]);
-                AddBytes(device, 0x1a, zwift ? "Racer S"u8 : "Racer S Bridge"u8);
-                AddBytes(device, 0x32, "01234"u8);
-                AddBytes(device, 0x3a, zwift ? "1.0"u8 : "1"u8);
+                if (!zwift)
+                {
+                    AddBytes(device, 0x12, [1, 0, 0, 0]);
+                    AddBytes(device, 0x1a, "Racer S Bridge"u8);
+                    AddBytes(device, 0x32, "01234"u8);
+                    AddBytes(device, 0x3a, "1"u8);
+                }
+                // Zwift accepts the minimal page with protocol version and capabilities.
                 AddBytes(device, 0x42, [0x08, 1, 0x10, 20]);
                 if (zwift)
-                {
-                    AddBytes(device, 0x42, [0x08, 2, 0x10, 0]); // Integrated input device
-                    AddMeasurement(device, 0x48, 0); // Unassigned manufacturer
-                    AddMeasurement(device, 0x50, 0);
-                }
+                    AddBytes(device, 0x42, [0x08, 2, 0x10, 0]);
                 response = EncodeInformation(id, device.ToArray());
+                return true;
+            case 771 when zwift:
+                // Virtual controller: always powered, idle charging, no battery countdown.
+                response = [0x3c, 0x08, 0x83, 0x06, 0x12, 0x08, 0x08, 0, 0x10, 100, 0x18, 0, 0x20, 0];
                 return true;
             case 1024 when zwift:
                 return RideRemoteProtocol.TryRespond([0, 8, 0x80, 8], out response);
