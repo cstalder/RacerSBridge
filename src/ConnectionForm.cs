@@ -16,6 +16,9 @@ internal sealed class ConnectionForm : Form
     private readonly CheckBox allowWrites = new() { Text = "Autoriser les écritures", AutoSize = true, Checked = true };
     private readonly CheckBox allowLan = new() { Text = "Autoriser les connexions sur le réseau local", AutoSize = true };
     private readonly CheckBox traceRouvy = new() { Text = "Afficher les trames DIRCON brutes", AutoSize = true };
+    private readonly BridgeSettings settings = BridgeSettings.Load();
+    private readonly NumericUpDown wattsPerGear = new() { Minimum = 0, Maximum = 500, DecimalPlaces = 1, Increment = 1, Width = 90 };
+    private readonly NumericUpDown wattsPerGrade = new() { Minimum = 0, Maximum = 500, DecimalPlaces = 1, Increment = 1, Width = 90 };
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(400, 0) };
     private readonly Label powerStatus = new() { AutoSize = true };
     private const int MaxLogCharacters = 100_000;
@@ -54,6 +57,14 @@ internal sealed class ConnectionForm : Form
         layout.Controls.Add(allowWrites);
         layout.Controls.Add(allowLan);
         layout.Controls.Add(traceRouvy);
+        var powerFormula = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        wattsPerGear.Value = (decimal)Math.Clamp(settings.WattsPerGearRatio, 0, 500);
+        wattsPerGrade.Value = (decimal)Math.Clamp(settings.WattsPerGradePercent, 0, 500);
+        powerFormula.Controls.AddRange([new Label { Text = "Watts par unité de rapport", AutoSize = true, Padding = new Padding(0, 6, 0, 0) }, wattsPerGear,
+            new Label { Text = "Watts par % de pente", AutoSize = true, Padding = new Padding(8, 6, 0, 0) }, wattsPerGrade]);
+        layout.Controls.Add(powerFormula);
+        wattsPerGear.ValueChanged += (_, _) => SavePowerSettings();
+        wattsPerGrade.ValueChanged += (_, _) => SavePowerSettings();
         layout.Controls.Add(connect);
         layout.Controls.Add(status);
         layout.Controls.Add(powerStatus);
@@ -148,6 +159,13 @@ internal sealed class ConnectionForm : Form
 
         journal.Select(journal.TextLength, 0);
         journal.ScrollToCaret();
+    }
+
+    private void SavePowerSettings()
+    {
+        settings.WattsPerGearRatio = (double)wattsPerGear.Value;
+        settings.WattsPerGradePercent = (double)wattsPerGrade.Value;
+        settings.Save();
     }
 
     private async Task RefreshAsync()

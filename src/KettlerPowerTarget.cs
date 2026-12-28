@@ -13,11 +13,10 @@ internal static class KettlerPowerTarget
         return LimitChange(target, previousWatts);
     }
 
-    internal static (int Target, int Next) CalculateRoute(int gradeHundredths, double gearRatio, int? previousWatts)
+    internal static (int Target, int Next) CalculateRoute(int gradeHundredths, double gearRatio, int? previousWatts,
+        double wattsPerRatioUnit = 65, double wattsPerGradePercent = 20)
     {
         const double firstGearRatio = 0.75;
-        const double wattsPerRatioUnit = 65;
-        const double wattsPerGradePercent = 20;
         double gearDelta = Math.Max(0, gearRatio - firstGearRatio);
         double gradePercent = gradeHundredths / 100.0;
         double watts = MinimumWatts + gearDelta * wattsPerRatioUnit + gradePercent * wattsPerGradePercent;

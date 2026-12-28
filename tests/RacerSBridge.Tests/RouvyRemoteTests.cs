@@ -10,7 +10,7 @@ public sealed class RouvyRemoteTests
     {
         var packet = LocalTrainerDiscovery.BuildAnnouncement(RideRemoteProtocol.DeviceName, 36867, IPAddress.Loopback, networkControls: true, remote: true);
         string announcement = Encoding.ASCII.GetString(packet);
-        StringAssert.Contains(announcement, "Zwift SF2");
+        StringAssert.Contains(announcement, "Racer S Virtual");
         StringAssert.Contains(announcement, "ble-service-uuids=0xFC82");
         StringAssert.Contains(announcement, "serial-number=01235");
         Assert.IsFalse(announcement.Contains("0x1826"));
@@ -20,7 +20,7 @@ public sealed class RouvyRemoteTests
     public void RemoteIdentityIncludesFullNameAndControllerType()
     {
         Assert.IsTrue(RideRemoteProtocol.TryRespond([0, 8, 0], out var reply));
-        Assert.AreEqual("3C0800120F0A0D1A095A77696674205346325008", Convert.ToHexString(reply));
+        Assert.AreEqual("3C080012150A131A0F52616365722053205669727475616C5008", Convert.ToHexString(reply));
     }
 
     [TestMethod]

@@ -1,6 +1,7 @@
 internal static class RideRemoteProtocol
 {
-    internal const string DeviceName = "Zwift SF2";
+    internal const string DeviceName = "Racer S Virtual";
+    internal const string RemoteInstance = DeviceName + " Remote";
     internal const ushort Service = 0xfc82;
     internal const byte LeftController = 0x08;
 

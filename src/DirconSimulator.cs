@@ -38,7 +38,7 @@ internal static class DirconSimulator
     private static async Task RunEndpointAsync(RacerSBike bike, bool traceRouvy, bool allowLan, CancellationToken token,
         IProgress<string> progress, IProgress<string> measurements, bool isRemote)
     {
-        string name = isRemote ? RideRemoteProtocol.DeviceName : Name;
+        string name = isRemote ? RideRemoteProtocol.RemoteInstance : Name;
         ushort port = isRemote ? (ushort)(Port + 1) : Port;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         using var listener = new TcpListener(IPAddress.Any, port);
