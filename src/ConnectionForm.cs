@@ -79,7 +79,15 @@ internal sealed class ConnectionForm : Form
         logTimer.Start();
         AcceptButton = connect;
 
-        bikes.SelectedIndexChanged += (_, _) => connect.Enabled = bikes.SelectedIndex >= 0;
+        bikes.SelectedIndexChanged += (_, _) =>
+        {
+            connect.Enabled = bikes.SelectedIndex >= 0;
+            if (bikes.SelectedItem is BikeChoice selectedBike && settings.SelectedBikeName != selectedBike.Device.PropertyFriendlyName)
+            {
+                settings.SelectedBikeName = selectedBike.Device.PropertyFriendlyName;
+                settings.Save();
+            }
+        };
         Shown += (_, _) => operation = RefreshAsync();
         refresh.Click += (_, _) => operation = RefreshAsync();
         connect.Click += (_, _) =>
@@ -186,6 +194,9 @@ internal sealed class ConnectionForm : Form
             bikes.Items.Clear();
             bikes.Items.AddRange(devices);
             int selected = Array.FindIndex(devices, choice => choice.Device.DevicePath == selectedPath);
+            if (selected < 0)
+                selected = Array.FindIndex(devices, choice =>
+                    string.Equals(choice.Device.PropertyFriendlyName, settings.SelectedBikeName, StringComparison.OrdinalIgnoreCase));
             if (selected < 0)
                 selected = Array.FindIndex(devices, choice =>
                     string.Equals(choice.Device.PropertyFriendlyName, "RACER S", StringComparison.OrdinalIgnoreCase));

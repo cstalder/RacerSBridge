@@ -2,6 +2,8 @@
 
 ## Objectif
 
+Les réglages persistants sont enregistrés dans `%LOCALAPPDATA%\RacerSBridge\settings.json`. Le nom convivial `SelectedBikeName` mémorise le vélo sélectionné et est utilisé au prochain rafraîchissement de la liste.
+
 Raccorder le Kettler Racer S au simulateur Windows. Le vélo virtuel doit rester sélectionnable dans **Smart trainer** dans Rouvy sur le même PC, afficher les watts et la cadence du Racer S et faire varier l’effort quand Rouvy envoie une pente. Tester ensuite la même chaîne avec Zwift.
 
 ## Point de départ

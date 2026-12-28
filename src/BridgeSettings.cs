@@ -7,6 +7,7 @@ internal sealed class BridgeSettings
 
     internal double WattsPerGearRatio { get; set; } = 65;
     internal double WattsPerGradePercent { get; set; } = 20;
+    internal string? SelectedBikeName { get; set; }
 
     internal static BridgeSettings Load()
     {
