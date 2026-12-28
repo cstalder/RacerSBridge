@@ -28,8 +28,8 @@ internal static class RideRemoteProtocol
     internal static bool AllowsRequest(byte type, ushort id, int length) => type switch
     {
         1 or 7 => length == 0,
-        2 => id == Service && length == 16,
-        3 => id == 4 && length == 16,
+        2 => id == Service && length == 16 || id == TrainerIdentity.Service && length == 16,
+        3 => id == 4 && length == 16 || id is 0x2a29 or 0x2a24 or 0x2a25 or 0x2a26 or 0x2a27 or 0x2a28 && length == 16,
         4 => id == 3 && length > 16,
         5 => id is 2 or 4 && length is >= 16 and <= 18,
         _ => false

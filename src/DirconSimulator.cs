@@ -116,13 +116,27 @@ internal static class DirconSimulator
                 switch (type)
                 {
                     case 1 when isRemote:
-                        response = Uuid(RideRemoteProtocol.Service);
+                        response = bike.Identity.Characteristics.Any()
+                            ? [..Uuid(RideRemoteProtocol.Service), ..Uuid(TrainerIdentity.Service)]
+                            : Uuid(RideRemoteProtocol.Service);
                         break;
                     case 2 when id == RideRemoteProtocol.Service && bike.UseNetworkButtons:
                         response = [..Uuid(id), ..Uuid(3), 2, ..Uuid(2), 4, ..Uuid(4), isRemote ? (byte)9 : (byte)4];
                         break;
+                    case 2 when isRemote && id == TrainerIdentity.Service && bike.Identity.Characteristics.Any():
+                        var remoteInformation = new List<byte>(Uuid(id));
+                        foreach (ushort characteristic in bike.Identity.Characteristics)
+                        {
+                            remoteInformation.AddRange(Uuid(characteristic));
+                            remoteInformation.Add(1);
+                        }
+                        response = remoteInformation.ToArray();
+                        break;
                     case 3 when isRemote && id == 4:
                         response = [..Uuid(4), ..RideRemoteProtocol.Identity];
+                        break;
+                    case 3 when isRemote && bike.Identity.TryRead(id, out var remoteInformationValue):
+                        response = [..Uuid(id), ..remoteInformationValue];
                         break;
                     case 7 when isRemote:
                         break;
@@ -147,7 +161,9 @@ internal static class DirconSimulator
                         break;
                     case 2 when id == 1:
                         Console.WriteLine("DIRCON | Découverte du service trainer 0001.");
-                        response = [..Uuid(1), ..Uuid(3), 2, ..Uuid(2), 4, ..Uuid(4), 4];
+                        response = isRemote && bike.Identity.Characteristics.Any()
+                            ? [..Uuid(1), ..Uuid(3), 2, ..Uuid(2), 4, ..Uuid(4), 4, ..Uuid(TrainerIdentity.Service), checked((byte)bike.Identity.Characteristics.Count())]
+                            : [..Uuid(1), ..Uuid(3), 2, ..Uuid(2), 4, ..Uuid(4), 4];
                         break;
                     case 2 when id == TrainerIdentity.Service && bike.Identity.Characteristics.Any():
                         var deviceInformation = new List<byte>(Uuid(id));

@@ -65,4 +65,6 @@ Après RideOn 0204, Zwift accepte la réponse minimale à GET 000800 avec la ver
 
 ## Nommage du protocole Ride Remote
 
+La télécommande DIRCON expose aussi le service Device Information `180A` du vélo. Les lectures du fabricant, modèle, numéro de série, version matérielle, version firmware et version logicielle sont reprises directement depuis `TrainerIdentity`. Ne pas remplacer ces champs par des valeurs fixes dans la réponse de la télécommande.
+
 Le code qui encode et décode les messages Ride Remote (handshake, commandes de l’entraîneur, mesures et informations d’équipement) est nommé RideRemoteMessages. Ne pas le nommer VirtualShifting : ce nom réduit à tort son rôle au changement virtuel de vitesses et le rattache trop fortement au Racer S. RideRemoteProtocol reste responsable des boutons et des échanges DIRCON Ride Remote.
