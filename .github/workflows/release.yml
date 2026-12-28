@@ -39,4 +39,16 @@ jobs:
         run: |
           $msi = Get-ChildItem installer/bin/Release -Filter *.msi -Recurse | Select-Object -First 1
           if (-not $msi) { throw 'WiX did not produce an MSI.' }
-          gh release create '${{ github.ref_name }}' "$($msi.FullName)" --title "Racer S Bridge ${{ github.ref_name }}" --generate-notes
+          $tag = '${{ github.ref_name }}'
+          $assetName = "RacerSBridge-$tag-x64.msi"
+          $releaseMsi = Join-Path $env:RUNNER_TEMP $assetName
+          Copy-Item $msi.FullName $releaseMsi
+          $downloadUrl = "https://github.com/cstalder/RacerSBridge/releases/download/$tag/$assetName"
+          $notes = @"
+          ## Installer Windows x64
+
+          [Télécharger Racer S Bridge ($tag)]($downloadUrl)
+
+          Le fichier MSI installe ou met à jour Racer S Bridge.
+          "@
+          gh release create $tag $releaseMsi --title "Racer S Bridge $tag" --notes $notes

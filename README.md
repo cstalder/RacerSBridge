@@ -18,7 +18,7 @@ Each application session writes a complete UTF-8 log file to `%LOCALAPPDATA%\Rac
 
 ## Version and MSI release
 
-The application version is set in `src/RacerSBridge.csproj` with the `Version` property. To release a version, update that value, commit and push the change, then push the matching tag such as `v1.0.0`. GitHub Actions checks that the tag matches the project version, runs the unit tests, publishes a self-contained Windows x64 build, creates an MSI, and attaches it to a GitHub Release. The MSI upgrades an existing installation and rejects downgrades.
+The application version is set in `src/RacerSBridge.csproj` with the `Version` property. To release a version, update that value, commit and push the change, then push the matching tag such as `v1.0.0`. GitHub Actions checks that the tag matches the project version, runs the unit tests, publishes a self-contained Windows x64 build, creates an MSI, and attaches it to a GitHub Release. The MSI is named `RacerSBridge-vX.Y.Z-x64.msi`; the release page also includes a direct **Download Racer S Bridge** link. The MSI upgrades an existing installation and rejects downgrades.
 
 At startup, Racer S Bridge checks the latest public GitHub Release. If a newer version exists, the app shows a link to the release page where its MSI can be downloaded. The check has a five-second timeout and does not block the app when GitHub is unreachable.
 
