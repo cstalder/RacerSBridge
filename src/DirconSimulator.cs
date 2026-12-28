@@ -10,7 +10,7 @@ internal static class DirconSimulator
     private const string Name = "Racer S Virtual";
 
     internal static async Task RunAsync(RacerSBike bike, bool traceRouvy, bool allowLan, CancellationToken token, IProgress<string> progress,
-        IProgress<string> measurements)
+        IProgress<string> measurements, IProgress<BridgePeerUpdate>? peerUpdates = null)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var trainer = ListenAsync(false);
@@ -26,7 +26,7 @@ internal static class DirconSimulator
         {
             try
             {
-                await RunEndpointAsync(bike, traceRouvy, allowLan, stop.Token, progress, measurements, isRemote);
+                await RunEndpointAsync(bike, traceRouvy, allowLan, stop.Token, progress, measurements, isRemote, peerUpdates);
             }
             catch (Exception ex) when (isRemote)
             {
@@ -36,7 +36,7 @@ internal static class DirconSimulator
     }
 
     private static async Task RunEndpointAsync(RacerSBike bike, bool traceRouvy, bool allowLan, CancellationToken token,
-        IProgress<string> progress, IProgress<string> measurements, bool isRemote)
+        IProgress<string> progress, IProgress<string> measurements, bool isRemote, IProgress<BridgePeerUpdate>? peerUpdates)
     {
         string name = isRemote ? RideRemoteProtocol.RemoteInstance : Name;
         ushort port = isRemote ? (ushort)(Port + 1) : Port;
@@ -55,7 +55,8 @@ internal static class DirconSimulator
         }
 
         var server = DirconServer.RunAsync(listener, name, allowLan,
-            (stream, ct) => ServeAsync(stream, bike, traceRouvy, measurements, ct, isRemote), stop.Token);
+            (stream, remoteAddress, ct) => ServeAsync(stream, bike, traceRouvy, measurements, ct,
+                isRemote, peerUpdates, remoteAddress), stop.Token, peerUpdates);
         var announcements = discovery.RunAsync(stop.Token);
         await Task.WhenAny(server, announcements);
         stop.Cancel();
@@ -63,7 +64,9 @@ internal static class DirconSimulator
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
     }
 
-    internal static async Task ServeAsync(NetworkStream stream, RacerSBike bike, bool traceRouvy, IProgress<string> measurements, CancellationToken stopping, bool isRemote = false)
+    internal static async Task ServeAsync(NetworkStream stream, RacerSBike bike, bool traceRouvy,
+        IProgress<string> measurements, CancellationToken stopping, bool isRemote = false,
+        IProgress<BridgePeerUpdate>? peerUpdates = null, IPAddress? clientAddress = null)
     {
         using var session = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         var token = session.Token;
@@ -73,10 +76,12 @@ internal static class DirconSimulator
         // -1 means the client has not supplied a subscription on this connection.
         int bikeDataEnabled = -1;
         int cyclingPowerEnabled = 0;
+        int cyclingSpeedCadenceEnabled = 0;
         int shiftingDataEnabled = 0;
         bool shiftingResponsesEnabled = false;
         bool zwift = false;
         TrainerTarget target = new();
+        var cadenceTracker = new CscCadenceTracker();
         var updates = isRemote ? Task.CompletedTask : SendUpdatesAsync();
         var buttons = System.Threading.Channels.Channel.CreateBounded<uint>(16);
         var buttonUpdates = isRemote ? SendButtonsAsync() : Task.CompletedTask;
@@ -101,7 +106,7 @@ internal static class DirconSimulator
                 byte type = header[1];
                 byte sequence = header[2];
                 if (traceRouvy)
-                    Console.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] Client → bridge | DIRCON type={type:X2} séq={sequence} longueur={payload.Length} | {Convert.ToHexString(header)} {Convert.ToHexString(payload)}");
+                    Console.WriteLine($"Client → bridge | DIRCON type={type:X2} séq={sequence} longueur={payload.Length} | {Convert.ToHexString(header)} {Convert.ToHexString(payload)}");
                 ushort id = payload.Length >= 16 ? BinaryPrimitives.ReadUInt16BigEndian(payload.AsSpan(2)) : (ushort)0;
                 if (id != 0 && !payload.AsSpan(0, 16).SequenceEqual(Uuid(id)))
                     id = 0;
@@ -143,6 +148,7 @@ internal static class DirconSimulator
                     case 1:
                         var services = new List<byte>(Uuid(0x1826));
                         services.AddRange(Uuid(0x1818));
+                        services.AddRange(Uuid(0x1816));
                         services.AddRange(Uuid(1));
                         if (bike.Identity.Characteristics.Any())
                             services.AddRange(Uuid(TrainerIdentity.Service));
@@ -158,6 +164,9 @@ internal static class DirconSimulator
                         response = [..Uuid(0x1818), ..Uuid(0x2a63), 4, ..Uuid(0x2a65), 1];
                         if (bike.Identity.SensorLocation.HasValue)
                             response = [..response, ..Uuid(TrainerIdentity.SensorLocationId), 1];
+                        break;
+                    case 2 when id == 0x1816:
+                        response = [..Uuid(0x1816), ..Uuid(0x2a5b), 4, ..Uuid(0x2a5c), 1];
                         break;
                     case 2 when id == 1:
                         Console.WriteLine("DIRCON | Découverte du service trainer 0001.");
@@ -190,12 +199,15 @@ internal static class DirconSimulator
                     case 3 when id == 0x2a65:
                         response = [..Uuid(id), 0, 0, 0, 0];
                         break;
+                    case 3 when id == 0x2a5c:
+                        response = [..Uuid(id), 0x02, 0, 0, 0]; // Crank revolution data supported.
+                        break;
                     case 3 when id == 0x2ad8:
                         response = [..Uuid(id), 0, 0, 0, 0, 1, 0];
                         BinaryPrimitives.WriteInt16LittleEndian(response.AsSpan(16), RacerSBike.MinimumWatts);
                         BinaryPrimitives.WriteInt16LittleEndian(response.AsSpan(18), RacerSBike.MaximumWatts);
                         break;
-                    case 5 when id is 0x2ad2 or 0x2a63 or 0x2ad9 or 0x2ada or 2 or 4:
+                    case 5 when id is 0x2ad2 or 0x2a63 or 0x2a5b or 0x2ad9 or 0x2ada or 2 or 4:
                         // Clients can omit the enable flag or send a two-byte GATT CCCD value.
                         int subscription = payload.Length switch
                         {
@@ -214,11 +226,35 @@ internal static class DirconSimulator
                             Volatile.Write(ref bikeDataEnabled, subscription);
                         if (id == 0x2a63)
                             Volatile.Write(ref cyclingPowerEnabled, subscription);
+                        if (id == 0x2a5b)
+                            Volatile.Write(ref cyclingSpeedCadenceEnabled, subscription);
                         if (id == 2)
                             Volatile.Write(ref shiftingDataEnabled, subscription);
                         if (id == 4)
                             shiftingResponsesEnabled = subscription != 0;
                         Console.WriteLine($"DIRCON {(isRemote ? "palettes" : "vélo")} | Abonnement {id:X4} : {subscription}");
+                        if (clientAddress is not null && peerUpdates is not null)
+                        {
+                            string endpointName = isRemote ? RideRemoteProtocol.RemoteInstance : Name;
+                            string pairKey = $"paired:{endpointName}:{clientAddress}:{id:X4}";
+                            if (subscription == 0)
+                                peerUpdates.Report(new BridgePeerUpdate(pairKey, string.Empty, string.Empty, Remove: true));
+                            else
+                            {
+                                peerUpdates.Report(new BridgePeerUpdate(pairKey, PairedDeviceName(id, isRemote),
+                                    $"Appairé, notifications actives ({subscription})", ApplicationConnected: true));
+                                peerUpdates.Report(new BridgePeerUpdate($"application:{endpointName}:{clientAddress}",
+                                    $"Application — {endpointName}", "Appairage de périphérique confirmé",
+                                    ApplicationConnected: true));
+                                if (!isRemote)
+                                    peerUpdates.Report(new BridgePeerUpdate("physical-bike", string.Empty, string.Empty,
+                                        ApplicationConnected: true));
+                            }
+                            if (id is 2 or 4)
+                                peerUpdates.Report(new BridgePeerUpdate("bike-commands", "Commandes du Racer S",
+                                    subscription == 0 ? "En attente de l’application" : $"Appairées via {endpointName}",
+                                    HardwareOn: true, ApplicationConnected: subscription != 0));
+                        }
                         response = Uuid(id);
                         break;
                     case 4 when id == 3 && payload.Length > 16:
@@ -234,6 +270,16 @@ internal static class DirconSimulator
                                 bike.RelayTrainerButton = zwift ? Relay : null;
                             }
                             await SendAsync(type, sequence, 0, Uuid(id));
+                            if (clientAddress is not null)
+                            {
+                                string endpointName = isRemote ? RideRemoteProtocol.RemoteInstance : Name;
+                                peerUpdates?.Report(new BridgePeerUpdate(
+                                    $"application:{endpointName}:{clientAddress}", $"Application — {endpointName}",
+                                    $"Échange DIRCON confirmé depuis {clientAddress}", ApplicationConnected: true));
+                                if (!isRemote)
+                                    peerUpdates?.Report(new BridgePeerUpdate("physical-bike", string.Empty, string.Empty,
+                                        ApplicationConnected: true));
+                            }
                             if (canReply)
                             {
                                 await SendAsync(6, 0, 0, [..Uuid(channel), ..handshake]);
@@ -415,7 +461,7 @@ internal static class DirconSimulator
         static void LogUnknownFrame(string reason, byte[] header, byte[] payload)
         {
             Console.Error.WriteLine(
-                $"[{DateTime.Now:HH:mm:ss.fff}] *** TRAME DIRCON INCONNUE *** | {reason} | " +
+                $"*** TRAME DIRCON INCONNUE *** | {reason} | " +
                 $"Type: {header[1]:X2} | Séq: {header[2]} | {Convert.ToHexString(header)} {Convert.ToHexString(payload)}");
         }
 
@@ -467,6 +513,8 @@ internal static class DirconSimulator
                     }
                     if (Volatile.Read(ref cyclingPowerEnabled) > 0)
                         await SendAsync(6, 0, 0, [..Uuid(0x2a63), 0, 0, data[6], data[7]]);
+                    if (Volatile.Read(ref cyclingSpeedCadenceEnabled) > 0)
+                        await SendAsync(6, 0, 0, [..Uuid(0x2a5b), ..cadenceTracker.Encode(BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(4)))]);
                     if (Volatile.Read(ref shiftingDataEnabled) > 0)
                     {
                         await SendAsync(6, 0, 0, [..Uuid(2), ..RideRemoteMessages.EncodeMeasurements(data, Volatile.Read(ref zwift))]);
@@ -498,4 +546,18 @@ internal static class DirconSimulator
 
     private static byte[] Uuid(ushort id) =>
         (id is >= 1 and <= 4 ? RideRemoteMessages.Uuid(id) : Ftms.Uuid(id)).ToByteArray(bigEndian: true);
+
+    private static string PairedDeviceName(ushort id, bool isRemote) => id switch
+    {
+        0x2ad2 => "Vélo virtuel — Indoor Bike Data (FTMS 0x1826 / 0x2AD2)",
+        0x2a63 => "Puissance secondaire — Cycling Power Measurement (0x1818 / 0x2A63)",
+        0x2a5b => "Cadence — CSC Measurement (0x1816 / 0x2A5B)",
+        0x2ad9 => "Commande de résistance — FTMS",
+        0x2ada => "État du vélo — FTMS",
+        2 when isRemote => "Commandes de la télécommande — rapports",
+        4 when isRemote => "Télécommande — canal de réponse",
+        2 => "Commandes de changement de rapport",
+        4 => "Canal de réponse des commandes",
+        _ => $"Service DIRCON {id:X4}"
+    };
 }

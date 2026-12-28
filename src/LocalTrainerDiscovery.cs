@@ -43,7 +43,7 @@ internal sealed class LocalTrainerDiscovery : IDisposable
         string host = remote ? "racer-s-remote.local" : "ftms-simulator.local";
         byte[] portBytes = new byte[6];
         BinaryPrimitives.WriteUInt16BigEndian(portBytes.AsSpan(4), port);
-        string services = networkControls ? "0x1826,0x1818,0xFC82" : "0x1826,0x1818";
+        string services = networkControls ? "0x1826,0x1818,0x1816,0xFC82" : "0x1826,0x1818,0x1816";
         byte[] txt = remote
             ? [.. Label("ble-service-uuids=0xFC82"),
                .. Label("manufacturer-data=4A0908FC82"),

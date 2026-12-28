@@ -68,7 +68,7 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
                 (_, _, _, value) => bike.HandleButtons(value));
             await bike.SubscribeAsync(service.GearShiftsCharacteristic, "Rapport 100C",
                 (_, _, _, value) => Console.WriteLine(
-                    $"[{DateTime.Now:HH:mm:ss.fff}] Kettler | Rapport 100C RX {Convert.ToHexString(value)}."));
+                    $"Kettler | Rapport 100C RX {Convert.ToHexString(value)}."));
             bool powerSubscribed = await bike.SubscribeAsync(service.CurrentPowerCharacteristic, "Puissance",
                 (_, _, _, value) =>
                 {
@@ -179,7 +179,7 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
             : !write ? "lecture seule"
             : (RelayTrainerButton ?? RelayNetworkButton)?.Invoke(mask) == true ? "en file DIRCON"
             : "non transmis, vérifie la connexion des commandes";
-        Console.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] Kettler | {action} — {detail}.");
+        Console.WriteLine($"Kettler | {action} — {detail}.");
     }
 
     private async Task<bool> SubscribeAsync(IBLEGattCharacteristic? characteristic, string label,

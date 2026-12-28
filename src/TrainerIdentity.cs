@@ -11,6 +11,17 @@ internal sealed class TrainerIdentity
 
     internal IEnumerable<ushort> Characteristics => values.Keys;
 
+    internal IEnumerable<KeyValuePair<string, string>> DisplayFields()
+    {
+        foreach (var (id, label) in new (ushort Id, string Label)[]
+        {
+            (0x2a29, "Fabricant"), (0x2a24, "Modèle"), (0x2a25, "N° de série"),
+            (0x2a26, "Révision matérielle"), (0x2a27, "Firmware"), (0x2a28, "Logiciel")
+        })
+            if (values.TryGetValue(id, out var value))
+                yield return new KeyValuePair<string, string>(label, value);
+    }
+
     internal static async Task<TrainerIdentity> ReadAsync(DeviceInformationService? device, CyclingPowerService? power, CancellationToken token)
     {
         var identity = new TrainerIdentity();

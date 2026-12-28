@@ -13,7 +13,7 @@ public sealed class ZwiftTests
         string announcement = System.Text.Encoding.ASCII.GetString(packet);
         StringAssert.Contains(announcement, "Racer S Virtual");
         StringAssert.Contains(announcement, "_wahoo-fitness-tnp");
-        StringAssert.Contains(announcement, "ble-service-uuids=0x1826,0x1818,0xFC82,00000001-19ca-4651-86e5-fa29dcdd09d1");
+        StringAssert.Contains(announcement, "ble-service-uuids=0x1826,0x1818,0x1816,0xFC82,00000001-19ca-4651-86e5-fa29dcdd09d1");
     }
 
     [TestMethod]
@@ -38,10 +38,11 @@ public sealed class ZwiftTests
         const string released = "2308FFFFFFFF0F";
         try
         {
-            await Request(1, "", "0000182600001000800000805F9B34FB0000181800001000800000805F9B34FB" + legacy + fc82);
+            await Request(1, "", "0000182600001000800000805F9B34FB0000181800001000800000805F9B34FB0000181600001000800000805F9B34FB" + legacy + fc82);
             foreach (string service in new[] { legacy, fc82 })
                 await Request(2, service, service + write + "02" + input + "04" + reply + "04");
-            foreach (string id in new[] { "2AD2", "2AD9", "2ADA", "2A63" })
+            await Request(2, "0000181600001000800000805F9B34FB", "0000181600001000800000805F9B34FB00002A5B00001000800000805F9B34FB0400002A5C00001000800000805F9B34FB01");
+            foreach (string id in new[] { "2AD2", "2AD9", "2ADA", "2A63", "2A5B" })
             {
                 string uuid = "0000" + id + "00001000800000805F9B34FB";
                 await Request(5, uuid + "01", uuid);
@@ -99,7 +100,7 @@ public sealed class ZwiftTests
                 await stream.ReadExactlyAsync(body, token);
                 string hex = Convert.ToHexString(body);
                 // Periodic measurements share this stream with the control replies.
-                if (header[1] == 6 && (hex.StartsWith("00002AD2") || hex.StartsWith("00002A63") ||
+                if (header[1] == 6 && (hex.StartsWith("00002AD2") || hex.StartsWith("00002A63") || hex.StartsWith("00002A5B") ||
                     hex.StartsWith(input + "03")))
                     continue;
                 CollectionAssert.AreEqual(new byte[] { 1, type, seq, 0 }, header[..4]);

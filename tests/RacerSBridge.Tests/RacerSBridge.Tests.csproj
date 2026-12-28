@@ -13,6 +13,8 @@
     <Compile Include="../../src/LocalTrainerDiscovery.cs" Link="LocalTrainerDiscovery.cs" />
     <Compile Include="../../src/DirconServer.cs" Link="DirconServer.cs" />
     <Compile Include="../../src/DirconSimulator.cs" Link="DirconSimulator.cs" />
+    <Compile Include="../../src/BridgePeerUpdate.cs" Link="BridgePeerUpdate.cs" />
+    <Compile Include="../../src/CscCadenceTracker.cs" Link="CscCadenceTracker.cs" />
     <Compile Include="../../src/Ftms.cs" Link="Ftms.cs" />
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
     <Compile Include="../../src/KettlerPowerTarget.cs" Link="KettlerPowerTarget.cs" />

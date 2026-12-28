@@ -44,8 +44,8 @@ public sealed class RideRemoteProtocolTests
         var ip = System.Net.IPAddress.Loopback;
         string enabled = System.Text.Encoding.ASCII.GetString(LocalTrainerDiscovery.BuildAnnouncement("Racer S Virtual", 36866, ip, true));
         string disabled = System.Text.Encoding.ASCII.GetString(LocalTrainerDiscovery.BuildAnnouncement("Racer S Virtual", 36866, ip, false));
-        StringAssert.Contains(enabled, "ble-service-uuids=0x1826,0x1818,0xFC82,");
-        StringAssert.Contains(disabled, "ble-service-uuids=0x1826,0x1818,");
+        StringAssert.Contains(enabled, "ble-service-uuids=0x1826,0x1818,0x1816,0xFC82,");
+        StringAssert.Contains(disabled, "ble-service-uuids=0x1826,0x1818,0x1816,");
         Assert.IsFalse(disabled.Contains("0xFC82"));
         Assert.IsFalse(enabled.Contains("manufacturer-data"));
     }

@@ -7,6 +7,12 @@ internal static class DirconServer
 {
     internal static async Task RunAsync(TcpListener listener, string name, bool allowLan,
         Func<NetworkStream, CancellationToken, Task> serve, CancellationToken token)
+        => await RunAsync(listener, name, allowLan,
+            (stream, _, clientToken) => serve(stream, clientToken), token);
+
+    internal static async Task RunAsync(TcpListener listener, string name, bool allowLan,
+        Func<NetworkStream, IPAddress, CancellationToken, Task> serve, CancellationToken token,
+        IProgress<BridgePeerUpdate>? peerUpdates = null)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         Task session = Task.CompletedTask;
@@ -43,8 +49,26 @@ internal static class DirconServer
 
                     client.NoDelay = true;
                     Console.WriteLine($"DIRCON | {name} connecté depuis {remote}");
-                    try { await serve(client.GetStream(), stop.Token); }
-                    finally { Console.WriteLine($"DIRCON | {name} déconnecté"); }
+                    string clientKey = $"application:{name}:{remote}";
+                    peerUpdates?.Report(new BridgePeerUpdate(clientKey, $"Application — {name}",
+                        $"Connexion réseau établie depuis {remote}", ApplicationConnected: false));
+                    if (name == "Racer S Virtual")
+                        peerUpdates?.Report(new BridgePeerUpdate("physical-bike", string.Empty, string.Empty,
+                            ApplicationConnected: false));
+                    try { await serve(client.GetStream(), remote, stop.Token); }
+                    finally
+                    {
+                        Console.WriteLine($"DIRCON | {name} déconnecté");
+                        peerUpdates?.Report(new BridgePeerUpdate(clientKey, $"Application — {name}",
+                            $"Déconnectée ({remote})", RemoveKeyPrefix: $"paired:{name}:{remote}:",
+                            ApplicationConnected: false));
+                        if (name == "Racer S Virtual")
+                            peerUpdates?.Report(new BridgePeerUpdate("physical-bike", string.Empty, string.Empty,
+                                ApplicationConnected: false));
+                        if (name is "Racer S Virtual" or "Racer S Virtual Remote")
+                            peerUpdates?.Report(new BridgePeerUpdate("bike-commands", "Commandes du Racer S",
+                                "En attente de l’application", HardwareOn: true, ApplicationConnected: false));
+                    }
                 }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
                 catch (Exception error) { Console.WriteLine($"DIRCON | {name} : {error.Message}"); }

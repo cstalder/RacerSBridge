@@ -23,6 +23,15 @@ internal sealed class ConnectionForm : Form
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(400, 0) };
     private readonly LinkLabel updateNotice = new() { AutoSize = true, Visible = false };
     private readonly Label powerStatus = new() { AutoSize = true };
+    private readonly ListView peerList = new()
+    {
+        Dock = DockStyle.Fill,
+        View = View.Details,
+        FullRowSelect = true,
+        GridLines = true,
+        MultiSelect = false,
+        Height = 150
+    };
     private const int MaxLogCharacters = 100_000;
     private readonly Channel<string> pendingLogs = Channel.CreateBounded<string>(
         new BoundedChannelOptions(1000) { FullMode = BoundedChannelFullMode.DropOldest });
@@ -45,8 +54,8 @@ internal sealed class ConnectionForm : Form
         Text = "Racer S Bridge";
         Font = SystemFonts.MessageBoxFont!;
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(680, 460);
-        MinimumSize = new Size(520, 360);
+        ClientSize = new Size(720, 600);
+        MinimumSize = new Size(600, 520);
         FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -71,9 +80,15 @@ internal sealed class ConnectionForm : Form
         layout.Controls.Add(status);
         layout.Controls.Add(updateNotice);
         layout.Controls.Add(powerStatus);
+        layout.Controls.Add(new Label { Text = "Périphériques et connexions", AutoSize = true });
+        peerList.Columns.Add("Périphérique / application", 300);
+        peerList.Columns.Add("Allumé", 70, HorizontalAlignment.Center);
+        peerList.Columns.Add("App", 60, HorizontalAlignment.Center);
+        peerList.Columns.Add("Détail", 260);
+        layout.Controls.Add(peerList);
         layout.Controls.Add(new Label { Text = "Journal", AutoSize = true });
         layout.Controls.Add(journal);
-        layout.RowCount = 10;
+        layout.RowCount = 14;
         for (int row = 0; row < layout.RowCount - 1; row++)
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -127,9 +142,19 @@ internal sealed class ConnectionForm : Form
 
         public override void WriteLine(string? value)
         {
-            console.WriteLine(value);
-            if (value is not null)
-                queue.TryWrite(value);
+            string[] lines = (value ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Replace('\r', '\n')
+                .Split('\n');
+            string[] stampedLines = lines
+                .Select(line => $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {line}")
+                .ToArray();
+
+            foreach (string line in stampedLines)
+            {
+                console.WriteLine(line);
+                queue.TryWrite(line);
+            }
+
             if (file is not null)
             {
                 string? warning = null;
@@ -139,7 +164,8 @@ internal sealed class ConnectionForm : Form
                     {
                         try
                         {
-                            file.WriteLine(value);
+                            foreach (string line in stampedLines)
+                                file.WriteLine(line);
                         }
                         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ObjectDisposedException)
                         {
@@ -150,8 +176,9 @@ internal sealed class ConnectionForm : Form
                 }
                 if (warning is not null)
                 {
-                    console.WriteLine(warning);
-                    queue.TryWrite(warning);
+                    string stampedWarning = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {warning}";
+                    console.WriteLine(stampedWarning);
+                    queue.TryWrite(stampedWarning);
                 }
             }
         }
@@ -186,6 +213,57 @@ internal sealed class ConnectionForm : Form
         settings.WattsPerGearRatio = (double)wattsPerGear.Value;
         settings.WattsPerGradePercent = (double)wattsPerGrade.Value;
         settings.Save();
+    }
+
+    private void UpdatePeerStatus(BridgePeerUpdate update)
+    {
+        if (closing || IsDisposed)
+            return;
+
+        if (update.RemoveKeyPrefix is not null)
+        {
+            foreach (ListViewItem item in peerList.Items.Cast<ListViewItem>().ToArray())
+            {
+                if (item.Tag is string key && key.StartsWith(update.RemoveKeyPrefix, StringComparison.Ordinal))
+                    peerList.Items.Remove(item);
+            }
+        }
+
+        var existing = peerList.Items.Cast<ListViewItem>()
+            .FirstOrDefault(item => string.Equals(item.Tag as string, update.Key, StringComparison.Ordinal));
+        if (update.Remove)
+        {
+            if (existing is not null)
+                peerList.Items.Remove(existing);
+            return;
+        }
+
+        if (existing is null)
+        {
+            existing = new ListViewItem(update.Device) { Tag = update.Key, UseItemStyleForSubItems = false };
+            existing.SubItems.Add("—");
+            existing.SubItems.Add("—");
+            existing.SubItems.Add(update.State);
+            peerList.Items.Add(existing);
+        }
+        else
+        {
+            if (!string.IsNullOrEmpty(update.Device))
+                existing.Text = update.Device;
+            if (!string.IsNullOrEmpty(update.State))
+                existing.SubItems[3].Text = update.State;
+        }
+
+        if (update.HardwareOn.HasValue)
+            SetIndicator(existing.SubItems[1], update.HardwareOn.Value);
+        if (update.ApplicationConnected.HasValue)
+            SetIndicator(existing.SubItems[2], update.ApplicationConnected.Value);
+    }
+
+    private static void SetIndicator(ListViewItem.ListViewSubItem indicator, bool active)
+    {
+        indicator.Text = "●";
+        indicator.ForeColor = active ? Color.LimeGreen : Color.Red;
     }
 
     private async Task CheckForUpdatesAsync()
@@ -277,13 +355,25 @@ internal sealed class ConnectionForm : Form
                 AcceptButton = null;
             }
         });
+        IProgress<BridgePeerUpdate> peerProgress = new Progress<BridgePeerUpdate>(UpdatePeerStatus);
+        peerList.Items.Clear();
+        UpdatePeerStatus(new BridgePeerUpdate("physical-bike", "Vélo Bluetooth réel", "Connexion en cours…"));
         try
         {
             await Task.Run(async () =>
             {
                 using var bike = await RacerSBike.ConnectAsync(choice.Device, write, stop.Token);
                 stop.Token.ThrowIfCancellationRequested();
-                await DirconSimulator.RunAsync(bike, trace, lan, stop.Token, progress, measurements);
+                peerProgress.Report(new BridgePeerUpdate("physical-bike", "Vélo Bluetooth réel",
+                    $"Connecté — {choice.Device.PropertyFriendlyName}" +
+                    (string.IsNullOrWhiteSpace(choice.Device.PropertyBTAddress) ? string.Empty : $" — BLE {choice.Device.PropertyBTAddress}"),
+                    HardwareOn: true, ApplicationConnected: false));
+                peerProgress.Report(new BridgePeerUpdate("bike-commands", "Commandes du Racer S",
+                    bike.UseNetworkButtons ? "En attente de l’application" : "Indisponibles en lecture seule",
+                    HardwareOn: true, ApplicationConnected: false));
+                foreach (var field in bike.Identity.DisplayFields())
+                    peerProgress.Report(new BridgePeerUpdate($"physical-identity:{field.Key}", field.Key, field.Value));
+                await DirconSimulator.RunAsync(bike, trace, lan, stop.Token, progress, measurements, peerProgress);
                 stop.Token.ThrowIfCancellationRequested();
             });
         }
@@ -296,9 +386,18 @@ internal sealed class ConnectionForm : Form
         {
             Console.Error.WriteLine(error.Message);
             status.Text = error.Message;
+            UpdatePeerStatus(new BridgePeerUpdate("physical-bike", "Vélo Bluetooth réel", "Échec de connexion",
+                HardwareOn: false, ApplicationConnected: false));
         }
         finally
         {
+            if (activeConnection == stop)
+            {
+                UpdatePeerStatus(new BridgePeerUpdate("physical-bike", "Vélo Bluetooth réel", "Déconnecté",
+                    HardwareOn: false, ApplicationConnected: false));
+                UpdatePeerStatus(new BridgePeerUpdate("bike-commands", "Commandes du Racer S", "Déconnecté",
+                    HardwareOn: false, ApplicationConnected: false));
+            }
             activeConnection = null;
             powerStatus.Text = string.Empty;
             connect.Text = "Connecter";
