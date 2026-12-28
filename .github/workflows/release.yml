@@ -1,0 +1,42 @@
+name: Build and release MSI
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Check tag matches application version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (dotnet msbuild src/RacerSBridge.csproj -getProperty:Version | Select-Object -Last 1).Trim()
+          $tagVersion = '${{ github.ref_name }}'.TrimStart('v')
+          if ($tagVersion -notmatch '^\d+\.\d+\.\d+$' -or $tagVersion -ne $version) {
+            throw "Git tag ${{ github.ref_name }} must match src/RacerSBridge.csproj Version $version"
+          }
+          "version=$tagVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - name: Run unit tests
+        run: dotnet test tests/RacerSBridge.Tests -c Release
+      - name: Publish Windows x64 application
+        run: dotnet publish src/RacerSBridge.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish
+      - name: Build MSI
+        run: dotnet build installer/RacerSBridge.Installer.wixproj -c Release -p:ProductVersion=${{ steps.version.outputs.version }} -p:PublishDir=${{ github.workspace }}\artifacts\publish
+      - name: Create GitHub release and attach MSI
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $msi = Get-ChildItem installer/bin/Release -Filter *.msi -Recurse | Select-Object -First 1
+          if (-not $msi) { throw 'WiX did not produce an MSI.' }
+          gh release create '${{ github.ref_name }}' "$($msi.FullName)" --title "Racer S Bridge ${{ github.ref_name }}" --generate-notes

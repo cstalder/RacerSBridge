@@ -2,6 +2,10 @@
 
 ## Objectif
 
+La version publiée est la propriété `Version` de `src/RacerSBridge.csproj`. Une release MSI est déclenchée en poussant une balise `vX.Y.Z` identique à cette valeur. Le workflow `.github/workflows/release.yml` vérifie la version, exécute les tests, publie l’application autonome Windows x64, construit le MSI WiX et le joint à une GitHub Release.
+
+Au démarrage, `LatestReleaseChecker` interroge l’API publique des releases GitHub. Si une version supérieure est publiée, l’interface affiche un lien vers sa release (qui contient le MSI). La requête expire après cinq secondes; un échec réseau est écrit dans le journal et ne bloque pas la connexion au vélo.
+
 Les réglages persistants sont enregistrés dans `%LOCALAPPDATA%\RacerSBridge\settings.json`. Le nom convivial `SelectedBikeName` mémorise le vélo sélectionné et est utilisé au prochain rafraîchissement de la liste.
 
 Raccorder le Kettler Racer S au simulateur Windows. Le vélo virtuel doit rester sélectionnable dans **Smart trainer** dans Rouvy sur le même PC, afficher les watts et la cadence du Racer S et faire varier l’effort quand Rouvy envoie une pente. Tester ensuite la même chaîne avec Zwift.

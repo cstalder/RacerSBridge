@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Racer S Bridge"
+           Manufacturer="cstalder"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="B8C76E3A-63CE-4E71-A877-F3D7624E729A"
+           Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Racer S Bridge is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="RacerSBridge" />
+    </StandardDirectory>
+    <Feature Id="MainFeature" Title="Racer S Bridge" Level="1">
+      <ComponentGroupRef Id="PublishedFiles" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="PublishedFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.PublishDir)\**" />
+    </ComponentGroup>
+  </Fragment>
+</Wix>

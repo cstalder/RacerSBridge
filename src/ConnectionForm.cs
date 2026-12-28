@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Threading.Channels;
 using BleApi.Discover.net.DataContracts;
 using KettlerDevices = BleBridge.Net.InfoStaDev.BledDevicesHelper;
@@ -20,6 +21,7 @@ internal sealed class ConnectionForm : Form
     private readonly NumericUpDown wattsPerGear = new() { Minimum = 0, Maximum = 500, DecimalPlaces = 1, Increment = 1, Width = 90 };
     private readonly NumericUpDown wattsPerGrade = new() { Minimum = 0, Maximum = 500, DecimalPlaces = 1, Increment = 1, Width = 90 };
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(400, 0) };
+    private readonly LinkLabel updateNotice = new() { AutoSize = true, Visible = false };
     private readonly Label powerStatus = new() { AutoSize = true };
     private const int MaxLogCharacters = 100_000;
     private readonly Channel<string> pendingLogs = Channel.CreateBounded<string>(
@@ -67,6 +69,7 @@ internal sealed class ConnectionForm : Form
         wattsPerGrade.ValueChanged += (_, _) => SavePowerSettings();
         layout.Controls.Add(connect);
         layout.Controls.Add(status);
+        layout.Controls.Add(updateNotice);
         layout.Controls.Add(powerStatus);
         layout.Controls.Add(new Label { Text = "Journal", AutoSize = true });
         layout.Controls.Add(journal);
@@ -88,7 +91,16 @@ internal sealed class ConnectionForm : Form
                 settings.Save();
             }
         };
-        Shown += (_, _) => operation = RefreshAsync();
+        Shown += (_, _) =>
+        {
+            operation = RefreshAsync();
+            _ = CheckForUpdatesAsync();
+        };
+        updateNotice.LinkClicked += (_, _) =>
+        {
+            if (updateNotice.Tag is Uri pageUri)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(pageUri.AbsoluteUri) { UseShellExecute = true });
+        };
         refresh.Click += (_, _) => operation = RefreshAsync();
         connect.Click += (_, _) =>
         {
@@ -174,6 +186,25 @@ internal sealed class ConnectionForm : Form
         settings.WattsPerGearRatio = (double)wattsPerGear.Value;
         settings.WattsPerGradePercent = (double)wattsPerGrade.Value;
         settings.Save();
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        try
+        {
+            var release = await LatestReleaseChecker.CheckAsync();
+            if (release is null || closing || IsDisposed)
+                return;
+
+            updateNotice.Text = $"Une nouvelle version ({release.Version}) est disponible. Ouvrir la release";
+            updateNotice.Tag = release.PageUri;
+            updateNotice.Visible = true;
+            Console.WriteLine($"Mise à jour | Version {release.Version} disponible : {release.PageUri}");
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            Console.WriteLine($"Mise à jour | Vérification indisponible : {error.Message}");
+        }
     }
 
     private async Task RefreshAsync()
