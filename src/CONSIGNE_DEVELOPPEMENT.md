@@ -19,7 +19,7 @@ Raccorder le Kettler Racer S au simulateur Windows. Le vélo virtuel doit rester
 La première validation avec des mesures simulées a confirmé la découverte du home trainer virtuel via mDNS et DIRCON.
 
 - `LocalTrainerDiscovery.cs` publie l’annonce mDNS.
-- `DirconSimulator.cs` démarre les serveurs et les annonces réseau. `ServeAsync` crée une `DirconSession` par connexion TCP et la libère à la déconnexion.
+- `DirconSimulator.cs` démarre les serveurs et les annonces réseau. `DirconServer.cs` accepte un client à la fois, filtre l’accès LAN et signale les changements d’état de connexion. `ServeAsync` crée une `DirconSession` par connexion TCP et la libère à la déconnexion.
 - `DirconSession.cs` conserve les abonnements et la consigne de chaque client. `HandleRequestAsync` répartit les requêtes entre découverte, lecture, écriture, abonnement et maintien de connexion. Les écritures Ride Remote et FTMS ont chacune leur méthode. L’acquittement DIRCON précède la notification éventuelle. Préserver le suffixe d’abonnement `01 01` envoyé par Rouvy.
 - `DirconGatt.cs` décrit les services et caractéristiques du vélo et de la télécommande. Les deux utilisent le même code pour exposer l’identité du Racer S.
 - `OpenBikeControlServer.cs` publie les commandes du Racer S comme contrôleur OpenBikeControl réseau pour MyWhoosh, sans remplacer les annonces DIRCON utilisées par Zwift et Rouvy.
