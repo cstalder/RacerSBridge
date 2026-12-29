@@ -10,13 +10,19 @@ internal sealed class BridgeSettings
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RacerSBridge", "settings.json");
 
     /// <summary>Power adjustment in watts for each unit of gear ratio above the baseline.</summary>
-    internal double WattsPerGearRatio { get; set; } = 65;
+    public double WattsPerGearRatio { get; set; } = 65;
 
     /// <summary>Power adjustment in watts for each percentage point of grade.</summary>
-    internal double WattsPerGradePercent { get; set; } = 20;
+    public double WattsPerGradePercent { get; set; } = 20;
 
     /// <summary>Friendly name of the Bluetooth bike selected by the user.</summary>
-    internal string? SelectedBikeName { get; set; }
+    public string? SelectedBikeName { get; set; }
+
+    /// <summary>Content fingerprint of the notice accepted by this Windows user.</summary>
+    public string? AcceptedDisclaimerVersion { get; set; }
+
+    /// <summary>UTC time of the most recent acceptance.</summary>
+    public DateTimeOffset? DisclaimerAcceptedAtUtc { get; set; }
 
     /// <summary>Loads settings from disk, or returns defaults if the file is missing or unreadable.</summary>
     internal static BridgeSettings Load()

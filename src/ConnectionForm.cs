@@ -17,7 +17,7 @@ internal sealed class ConnectionForm : Form
     private readonly CheckBox allowWrites = new() { Text = "Allow writes", AutoSize = true, Checked = true };
     private readonly CheckBox allowLan = new() { Text = "Allow connections from the local network", AutoSize = true };
     private readonly CheckBox traceRouvy = new() { Text = "Show raw DIRCON frames", AutoSize = true };
-    private readonly BridgeSettings settings = BridgeSettings.Load();
+    private readonly BridgeSettings settings;
     private readonly NumericUpDown wattsPerGear = new() { Minimum = 0, Maximum = 500, DecimalPlaces = 1, Increment = 1, Width = 90 };
     private readonly NumericUpDown wattsPerGrade = new() { Minimum = 0, Maximum = 500, DecimalPlaces = 1, Increment = 1, Width = 90 };
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(400, 0) };
@@ -49,8 +49,9 @@ internal sealed class ConnectionForm : Form
     private Task? operation;
     private bool closing;
 
-    internal ConnectionForm()
+    internal ConnectionForm(BridgeSettings settings)
     {
+        this.settings = settings;
         Text = "Racer S Bridge";
         Font = SystemFonts.MessageBoxFont!;
         AutoScaleMode = AutoScaleMode.Font;

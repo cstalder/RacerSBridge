@@ -2,6 +2,8 @@
 
 Connect your Kettler Racer S to Rouvy as an FTMS smart trainer. The Windows application reads power and cadence over Bluetooth and exposes the trainer through DIRCON. In Rouvy, select **Racer S Virtual** under **Smart trainer**.
 
+Read the [safety and liability notice](DISCLAIMER.md) before riding. With **Allow writes** enabled, simulator commands can change bike resistance. The app asks you to accept the notice on first use and whenever its text changes.
+
 ## Build and run
 
 Use Windows x64 and a .NET SDK that supports .NET 10. The NuGet configuration expects the BleBridge.Libraries checkout alongside this repository. Build that solution in Release first to generate its preview packages in artifacts/packages.

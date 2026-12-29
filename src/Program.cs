@@ -7,7 +7,11 @@ internal static class Program
     {
         CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("en-US");
         ApplicationConfiguration.Initialize();
-        using var window = new ConnectionForm();
+        var settings = BridgeSettings.Load();
+        if (!SafetyNotice.Confirm(settings))
+            return;
+
+        using var window = new ConnectionForm(settings);
         var originalOut = Console.Out;
         var originalError = Console.Error;
 

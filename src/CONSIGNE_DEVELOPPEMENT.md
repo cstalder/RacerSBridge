@@ -2,6 +2,14 @@
 
 Tous les textes de l’application sont en anglais, y compris les libellés, les messages d’état, les erreurs et le journal. La culture d’interface par défaut est `en-US`. Les nombres conservent le format régional du système.
 
+## Avis de sécurité et de responsabilité
+
+Modifier uniquement `DISCLAIMER.md` à la racine pour mettre à jour l’avis anglais. Le projet incorpore ce texte dans l’application et le copie dans le dossier publié que WiX inclut dans le MSI.
+
+Au démarrage, `SafetyNotice.Confirm` précède la création de `ConnectionForm` et la recherche Bluetooth. Le refus, Échap ou la fermeture de la fenêtre quittent l’application. L’acceptation enregistre dans `settings.json` l’empreinte SHA-256 du texte normalisé (`AcceptedDisclaimerVersion`) et la date UTC (`DisclaimerAcceptedAtUtc`). Si le texte change ou si une valeur manque, l’avis réapparaît. Si la sauvegarde échoue, l’application signale l’erreur et l’acceptation vaut pour la session en cours.
+
+Les propriétés persistantes de `BridgeSettings` sont publiques pour que `System.Text.Json` conserve aussi le vélo et les coefficients de puissance.
+
 ## Objectif
 
 Le `LogWriter` horodate chaque ligne affichée et chaque ligne du fichier journal au format local `yyyy-MM-dd HH:mm:ss.fff`. Les messages multilignes sont séparés pour que chacune de leurs lignes reçoive son propre horodatage.
