@@ -8,6 +8,10 @@ internal sealed class RacerSBike
     internal volatile Func<uint, bool>? RelayTrainerButton;
     internal volatile Func<uint, bool>? RelayNetworkButton;
     internal volatile Func<uint, bool>? RelayOpenBikeControlButton;
+    internal byte[]? CscFeature { get; } = [0x03, 0x00];
+    internal event Action<byte[]>? CscMeasurementReceived;
+
+    internal void PublishCscMeasurement(byte[] value) => CscMeasurementReceived?.Invoke(value);
 
     internal Task<(byte[] Data, int? TargetWatts)> ReadAndApplyAsync(
         int? watts, int? grade, double? ratio, CancellationToken token)
