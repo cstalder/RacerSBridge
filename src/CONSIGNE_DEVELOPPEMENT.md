@@ -95,10 +95,15 @@ Les tests MyWhoosh dédiés sont dans `tests/RacerSBridge.Tests/MyWhooshTests.cs
 
 Après RideOn 0204, Zwift accepte la réponse minimale à GET 000800 avec la version du protocole et les deux blocs de capacités. Les champs d’identité supplémentaires ont provoqué une erreur de décodage. GET 1024 décrit les quatre palettes. GET 771 indique 100 % pour le contrôleur virtuel alimenté en permanence. Après abonnement à 0002, le bridge envoie les appuis et relâchements et répète l’état relâché après cinq secondes d’inactivité.
 
+### Essais manuels avec le Racer S
+
 - Rouvy : changement de braquet par les palettes confirmé.
-- MyWhoosh : connexion LAN confirmée.
-- Zwift : commandes visibles le 28 décembre 2026. Le journal confirme un rapport de 1,68 et une consigne de 85 W. Vérifier les appuis + et − en parcours et le changement de rapport.
-- Vérifier la puissance, la cadence et la résistance en roulant. En cas de déconnexion, les mesures périmées et les écritures doivent cesser.
+- MyWhoosh : seule la détection du matériel sur le réseau local a été testée.
+- Zwift : seule la détection du matériel a été testée. Les commandes étaient visibles le 28 décembre 2026. Le rapport de 1,68 et la consigne de 85 W observés dans le journal ne valident pas le comportement du vélo en parcours.
+
+Sur MyWhoosh et Zwift, la puissance, la cadence, la résistance et le changement de rapport avec les palettes + et − restent à tester en parcours. Les tests automatisés avec un vélo simulé ne valent pas validation sur le matériel réel.
+
+En cas de déconnexion, vérifier que les mesures périmées et les écritures cessent.
 
 ## Nommage du protocole Ride Remote
 
