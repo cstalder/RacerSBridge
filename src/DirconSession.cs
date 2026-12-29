@@ -94,15 +94,15 @@ internal sealed class DirconSession(
             await stream.ReadExactlyAsync(header.AsMemory(1), Token);
             if (header[0] != 1)
             {
-                LogUnknownFrame($"Version DIRCON {header[0]}", header, []);
-                throw new IOException($"Version DIRCON inconnue ({header[0]}).");
+                LogUnknownFrame($"DIRCON version {header[0]}", header, []);
+                throw new IOException($"Unknown DIRCON version ({header[0]}).");
             }
 
             int length = BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(4));
             byte[] payload = new byte[length];
             await stream.ReadExactlyAsync(payload, Token);
             if (traceFrames)
-                Console.WriteLine($"Client → bridge | DIRCON type={header[1]:X2} séq={header[2]} longueur={length} | " +
+                Console.WriteLine($"Client → bridge | DIRCON type={header[1]:X2} seq={header[2]} length={length} | " +
                     $"{Convert.ToHexString(header)} {Convert.ToHexString(payload)}");
 
             var request = new Request(header, payload, ReadId(payload));
@@ -115,7 +115,7 @@ internal sealed class DirconSession(
         ushort id = request.Id;
         int length = request.Payload.Length;
         if (isRemote && !RideRemoteProtocol.AllowsRequest(request.Type, id, length))
-            return RejectAsync(request, 4, "Requête de télécommande non prise en charge");
+            return RejectAsync(request, 4, "Unsupported remote control request");
 
         switch (request.Type)
         {
@@ -146,7 +146,7 @@ internal sealed class DirconSession(
                 if (!isRemote && bikeDataEnabled == -1)
                 {
                     bikeDataEnabled = 1;
-                    Console.WriteLine("DIRCON | Reconnexion ROUVY : reprise de la télémétrie.");
+                    Console.WriteLine("DIRCON | ROUVY reconnected, resuming telemetry.");
                 }
                 return ReplyAsync(request, []);
             default:
@@ -173,7 +173,7 @@ internal sealed class DirconSession(
             case 4: shiftingResponsesEnabled = subscription != 0; break;
         }
 
-        Console.WriteLine($"DIRCON {(isRemote ? "palettes" : "vélo")} | Abonnement {id:X4} : {subscription}");
+        Console.WriteLine($"DIRCON {(isRemote ? "paddles" : "bike")} | Subscription {id:X4}: {subscription}");
         ReportSubscription(id, subscription);
         return ReplyAsync(request, Uuid(id));
     }
@@ -222,7 +222,7 @@ internal sealed class DirconSession(
         if (RideRemoteMessages.TryGetInformation(message, target.GearRatio, out var information, zwift))
         {
             if (zwift)
-                Console.WriteLine($"DIRCON | Réponse trainer {Convert.ToHexString(information)} sur {ReplyChannel:X4}, abonné={CanReplyToRideRemote}");
+                Console.WriteLine($"DIRCON | Trainer response {Convert.ToHexString(information)} on {ReplyChannel:X4}, subscribed={CanReplyToRideRemote}");
             return ReplyToRideRemoteAsync(request, information);
         }
 
@@ -244,16 +244,16 @@ internal sealed class DirconSession(
         }
 
         await ReplyAsync(request, Uuid(request.Id));
-        ReportPairing($"Échange DIRCON confirmé depuis {clientAddress}");
+        ReportPairing($"DIRCON handshake confirmed from {clientAddress}");
         if (!CanReplyToRideRemote)
         {
-            Console.WriteLine("DIRCON | RideOn reçu sans abonnement.");
+            Console.WriteLine("DIRCON | RideOn received without a subscription.");
             return;
         }
 
         await NotifyAsync(ReplyChannel, handshake);
         string version = Convert.ToHexString(request.Value[6..]);
-        Console.WriteLine($"DIRCON | RideOn {version} reçu, réponse {Convert.ToHexString(handshake)} sur {ReplyChannel:X4}.");
+        Console.WriteLine($"DIRCON | RideOn {version} received, response {Convert.ToHexString(handshake)} on {ReplyChannel:X4}.");
     }
 
     private Task HandleTrainerCommandAsync(Request request)
@@ -262,7 +262,7 @@ internal sealed class DirconSession(
             return RejectAsync(request, 5);
 
         if (hasUnknownFields)
-            LogUnknownFrame("Champ de contrôle virtuel inconnu", request.Header, request.Payload);
+            LogUnknownFrame("Unknown virtual control field", request.Header, request.Payload);
 
         ApplyTrainerCommand(command);
         if (zwift && CanReplyToRideRemote && !hasUnknownFields &&
@@ -311,12 +311,12 @@ internal sealed class DirconSession(
         int expected = opcode == 0x05 ? 3 : Ftms.ControlLength(opcode);
         if (expected == 0)
         {
-            LogUnknownFrame($"Commande FTMS 0x{opcode:X2}", request.Header, request.Payload);
+            LogUnknownFrame($"FTMS command 0x{opcode:X2}", request.Header, request.Payload);
             return unsupported;
         }
         if (request.Value.Length != expected)
         {
-            LogUnknownFrame($"Longueur inattendue pour la commande FTMS 0x{opcode:X2}", request.Header, request.Payload);
+            LogUnknownFrame($"Unexpected length for FTMS command 0x{opcode:X2}", request.Header, request.Payload);
             return invalidParameter;
         }
 
@@ -332,7 +332,7 @@ internal sealed class DirconSession(
                 int watts = BinaryPrimitives.ReadInt16LittleEndian(request.Value[1..]);
                 if (watts is < RacerSBike.MinimumWatts or > RacerSBike.MaximumWatts)
                 {
-                    Console.WriteLine($"FTMS | Consigne ERG refusée : {watts} W, hors plage {RacerSBike.MinimumWatts}–{RacerSBike.MaximumWatts} W.");
+                    Console.WriteLine($"FTMS | ERG target rejected: {watts} W, outside the range {RacerSBike.MinimumWatts}–{RacerSBike.MaximumWatts} W.");
                     return invalidParameter;
                 }
                 target = target with { Watts = watts };
@@ -397,7 +397,7 @@ internal sealed class DirconSession(
                     continue;
 
                 await SendAsync(6, 0, 0, RideRemoteProtocol.DirconButtonPayload(0));
-                Console.WriteLine($"DIRCON | Palette {mask:X4} : appui et relâchement envoyés sur 0002.");
+                Console.WriteLine($"DIRCON | Paddle {mask:X4}: press and release sent on 0002.");
             }
         }
         catch (ChannelClosedException) { }
@@ -405,7 +405,7 @@ internal sealed class DirconSession(
         catch (Exception ex)
         {
             buttons.Writer.TryComplete();
-            Console.WriteLine($"DIRCON | Échec de transmission des palettes : {ex.Message}");
+            Console.WriteLine($"DIRCON | Failed to send paddle input: {ex.Message}");
             await session.CancelAsync();
         }
     }
@@ -439,11 +439,11 @@ internal sealed class DirconSession(
             await SendMeasurementsAsync(data, rpm);
 
             string targetText = targetWatts is int power ? $"{power} W" : "—";
-            measurements.Report($"Puissance envoyée au simulateur : {watts} W  |  Consigne Kettler : {targetText}  |  {rpm:0.#} tr/min");
+            measurements.Report($"Power sent to simulator: {watts} W  |  Kettler target: {targetText}  |  {rpm:0.#} rpm");
             bool pedalling = watts != 0 || rpm != 0;
             if (wasPedalling != pedalling)
             {
-                Console.WriteLine($"DIRCON | Mesures envoyées au simulateur : {watts} W, {rpm:0.#} tr/min.");
+                Console.WriteLine($"DIRCON | Measurements sent to simulator: {watts} W, {rpm:0.#} rpm.");
                 wasPedalling = pedalling;
             }
         }
@@ -506,30 +506,30 @@ internal sealed class DirconSession(
         else
         {
             peerUpdates.Report(new BridgePeerUpdate(pairKey, PairedDeviceName(id, isRemote),
-                $"Appairé, notifications actives ({subscription})", ApplicationConnected: true));
-            ReportPairing("Appairage de périphérique confirmé");
+                $"Paired, notifications enabled ({subscription})", ApplicationConnected: true));
+            ReportPairing("Device pairing confirmed");
         }
 
         if (id is 2 or 4)
         {
-            string state = subscription == 0 ? "En attente de l’application" : $"Appairées via {EndpointName}";
-            peerUpdates.Report(new BridgePeerUpdate("bike-commands", "Commandes du Racer S", state,
+            string state = subscription == 0 ? "Waiting for the app" : $"Paired via {EndpointName}";
+            peerUpdates.Report(new BridgePeerUpdate("bike-commands", "Racer S controls", state,
                 HardwareOn: true, ApplicationConnected: subscription != 0));
         }
     }
 
     private static string PairedDeviceName(ushort id, bool isRemote) => id switch
     {
-        0x2ad2 => "Vélo virtuel — Indoor Bike Data (FTMS 0x1826 / 0x2AD2)",
-        0x2a63 => "Puissance secondaire — Cycling Power Measurement (0x1818 / 0x2A63)",
+        0x2ad2 => "Virtual bike — Indoor Bike Data (FTMS 0x1826 / 0x2AD2)",
+        0x2a63 => "Secondary power — Cycling Power Measurement (0x1818 / 0x2A63)",
         0x2a5b => "Cadence — CSC Measurement (0x1816 / 0x2A5B)",
-        0x2ad9 => "Commande de résistance — FTMS",
-        0x2ada => "État du vélo — FTMS",
-        2 when isRemote => "Commandes de la télécommande — rapports",
-        4 when isRemote => "Télécommande — canal de réponse",
-        2 => "Commandes de changement de rapport",
-        4 => "Canal de réponse des commandes",
-        _ => $"Service DIRCON {id:X4}"
+        0x2ad9 => "Resistance control — FTMS",
+        0x2ada => "Bike status — FTMS",
+        2 when isRemote => "Remote control — gear shifts",
+        4 when isRemote => "Remote control — response channel",
+        2 => "Gear shift controls",
+        4 => "Control response channel",
+        _ => $"DIRCON service {id:X4}"
     };
 
     private void LogTarget(int? watts = null, int? grade = null, double? ratio = null)
@@ -546,20 +546,20 @@ internal sealed class DirconSession(
         string gradeText = updated.Grade is int slope ? $"{slope / 100.0:0.00} %" : "—";
         string powerText = updated.Watts is int power ? $"{power} W" : "—";
         double sentRpm = Volatile.Read(ref lastSentRpm);
-        string cadenceText = double.IsNaN(sentRpm) ? "—" : $"{sentRpm:0.#} tr/min";
-        Console.WriteLine($"Consigne simulateur | Gear: {gearText} | Pente: {gradeText} | Puissance: {powerText} | Dernière cadence envoyée: {cadenceText}");
+        string cadenceText = double.IsNaN(sentRpm) ? "—" : $"{sentRpm:0.#} rpm";
+        Console.WriteLine($"Simulator target | Gear: {gearText} | Grade: {gradeText} | Power: {powerText} | Last cadence sent: {cadenceText}");
     }
 
     private static void LogUnknownFrame(string reason, byte[] header, byte[] payload)
     {
         Console.Error.WriteLine(
-            $"*** TRAME DIRCON INCONNUE *** | {reason} | " +
-            $"Type: {header[1]:X2} | Séq: {header[2]} | {Convert.ToHexString(header)} {Convert.ToHexString(payload)}");
+            $"*** UNKNOWN DIRCON FRAME *** | {reason} | " +
+            $"Type: {header[1]:X2} | Seq: {header[2]} | {Convert.ToHexString(header)} {Convert.ToHexString(payload)}");
     }
 
     private Task RejectAsync(Request request, byte status, string? reason = null)
     {
-        reason ??= $"Trame non reconnue ou invalide (statut {status})";
+        reason ??= $"Unrecognized or invalid frame (status {status})";
         LogUnknownFrame(reason, request.Header, request.Payload);
         return SendAsync(request.Type, request.Sequence, status, []);
     }

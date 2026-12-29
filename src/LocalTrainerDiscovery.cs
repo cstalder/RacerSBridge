@@ -21,7 +21,7 @@ internal sealed class LocalTrainerDiscovery : IDisposable
             .SelectMany(properties => properties.UnicastAddresses)
             .Select(entry => entry.Address)
             .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork)
-            ?? throw new InvalidOperationException("Aucune interface IPv4 avec passerelle réseau active.");
+            ?? throw new InvalidOperationException("No IPv4 interface with an active network gateway found.");
 
         announcement = BuildAnnouncement(name, port, address, networkControls, remote);
         udp = new UdpClient(AddressFamily.InterNetwork);
@@ -34,7 +34,7 @@ internal sealed class LocalTrainerDiscovery : IDisposable
             udp.Dispose();
             throw;
         }
-        Console.WriteLine($"mDNS | {name} sur {address}, port TCP {port}");
+        Console.WriteLine($"mDNS | {name} at {address}, TCP port {port}");
     }
 
     internal static byte[] BuildAnnouncement(string name, ushort port, IPAddress address, bool networkControls = false, bool remote = false)

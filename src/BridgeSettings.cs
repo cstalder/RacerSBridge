@@ -28,7 +28,7 @@ internal sealed class BridgeSettings
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {
-            Console.WriteLine($"Réglages | Lecture impossible, valeurs par défaut utilisées : {error.Message}");
+            Console.WriteLine($"Settings | Could not read settings, using defaults: {error.Message}");
         }
         return new();
     }
@@ -43,7 +43,7 @@ internal sealed class BridgeSettings
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show($"Impossible d’enregistrer les réglages : {error.Message}", "Racer S Bridge");
+            MessageBox.Show($"Could not save settings: {error.Message}", "Racer S Bridge");
         }
     }
 }

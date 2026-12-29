@@ -25,7 +25,7 @@ internal static class OpenBikeControlServer
         listener.Start();
         using var discovery = new Discovery(address);
         var announcement = discovery.RunAsync(token);
-        Console.WriteLine($"OpenBikeControl | {Name} annoncé sur {address}, port TCP {Port}.");
+        Console.WriteLine($"OpenBikeControl | {Name} advertised at {address}, TCP port {Port}.");
 
         try
         {
@@ -33,9 +33,9 @@ internal static class OpenBikeControlServer
             {
                 using var client = await listener.AcceptTcpClientAsync(token);
                 var remote = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
-                Console.WriteLine($"OpenBikeControl | MyWhoosh connecté{(remote is null ? "." : $" depuis {remote}.")}");
+                Console.WriteLine($"OpenBikeControl | MyWhoosh connected{(remote is null ? "." : $" from {remote}.")}");
                 peerUpdates?.Report(new BridgePeerUpdate("application:openbikecontrol",
-                    "Application — OpenBikeControl", "Contrôleur OpenBikeControl connecté", ApplicationConnected: true));
+                    "Application — OpenBikeControl", "OpenBikeControl controller connected", ApplicationConnected: true));
 
                 var buttons = Channel.CreateBounded<uint>(new BoundedChannelOptions(8)
                 {
@@ -57,13 +57,13 @@ internal static class OpenBikeControlServer
                 }
                 catch (Exception error) when (!token.IsCancellationRequested)
                 {
-                    Console.WriteLine($"OpenBikeControl | Session interrompue : {error.Message}");
+                    Console.WriteLine($"OpenBikeControl | Session interrupted: {error.Message}");
                 }
                 finally
                 {
                     bike.RelayOpenBikeControlButton = null;
                     buttons.Writer.TryComplete();
-                    Console.WriteLine("OpenBikeControl | MyWhoosh déconnecté.");
+                    Console.WriteLine("OpenBikeControl | MyWhoosh disconnected.");
                     peerUpdates?.Report(new BridgePeerUpdate("application:openbikecontrol", string.Empty,
                         string.Empty, Remove: true));
                 }
@@ -99,7 +99,7 @@ internal static class OpenBikeControlServer
                 await stream.WriteAsync(pressed, token);
                 await Task.Delay(45, token);
                 await stream.WriteAsync(EncodeButtonRelease(pressed[1]), token);
-                Console.WriteLine($"OpenBikeControl | Commande virtuelle {pressed[1] switch { 1 => "haut", _ => "bas" }} envoyée.");
+                Console.WriteLine($"OpenBikeControl | Virtual shift {pressed[1] switch { 1 => "up", _ => "down" }} sent.");
             }
         }
     }
@@ -121,7 +121,7 @@ internal static class OpenBikeControlServer
         .SelectMany(properties => properties.UnicastAddresses)
         .Select(entry => entry.Address)
         .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork)
-        ?? throw new InvalidOperationException("Aucune interface IPv4 avec passerelle réseau active.");
+        ?? throw new InvalidOperationException("No IPv4 interface with an active network gateway found.");
 
     private sealed class Discovery : IDisposable
     {

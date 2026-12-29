@@ -76,7 +76,7 @@ internal static class DirconServer
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception error)
             {
-                Console.WriteLine($"DIRCON | {name} : {error.Message}");
+                Console.WriteLine($"DIRCON | {name}: {error.Message}");
             }
         }
     }
@@ -84,7 +84,7 @@ internal static class DirconServer
     private static IPAddress GetAddress(EndPoint? endpoint) =>
         endpoint is IPEndPoint address
             ? address.Address
-            : throw new IOException("Adresse réseau du client indisponible.");
+            : throw new IOException("Client network address unavailable.");
 
     private static bool IsAllowedClient(IPAddress localAddress, IPAddress remoteAddress, bool allowLan)
     {
@@ -98,10 +98,10 @@ internal static class DirconServer
     private static void ReportConnected(string name, IPAddress remoteAddress,
         IProgress<BridgePeerUpdate>? peerUpdates)
     {
-        Console.WriteLine($"DIRCON | {name} connecté depuis {remoteAddress}");
+        Console.WriteLine($"DIRCON | {name} connected from {remoteAddress}");
         string clientKey = $"application:{name}:{remoteAddress}";
         peerUpdates?.Report(new BridgePeerUpdate(clientKey, $"Application — {name}",
-            $"Connexion réseau établie depuis {remoteAddress}", ApplicationConnected: false));
+            $"Network connection established from {remoteAddress}", ApplicationConnected: false));
 
         if (name == "Racer S Virtual")
             ReportPhysicalBikeAwaitingHandshake(peerUpdates);
@@ -110,18 +110,18 @@ internal static class DirconServer
     private static void ReportDisconnected(string name, IPAddress remoteAddress,
         IProgress<BridgePeerUpdate>? peerUpdates)
     {
-        Console.WriteLine($"DIRCON | {name} déconnecté");
+        Console.WriteLine($"DIRCON | {name} disconnected");
         string clientKey = $"application:{name}:{remoteAddress}";
         peerUpdates?.Report(new BridgePeerUpdate(clientKey, $"Application — {name}",
-            $"Déconnectée ({remoteAddress})", RemoveKeyPrefix: $"paired:{name}:{remoteAddress}:",
+            $"Disconnected ({remoteAddress})", RemoveKeyPrefix: $"paired:{name}:{remoteAddress}:",
             ApplicationConnected: false));
 
         if (name == "Racer S Virtual")
             ReportPhysicalBikeAwaitingHandshake(peerUpdates);
 
         if (name is "Racer S Virtual" or "Racer S Virtual Remote")
-            peerUpdates?.Report(new BridgePeerUpdate("bike-commands", "Commandes du Racer S",
-                "En attente de l’application", HardwareOn: true, ApplicationConnected: false));
+            peerUpdates?.Report(new BridgePeerUpdate("bike-commands", "Racer S controls",
+                "Waiting for the app", HardwareOn: true, ApplicationConnected: false));
     }
 
     private static void ReportPhysicalBikeAwaitingHandshake(IProgress<BridgePeerUpdate>? peerUpdates) =>

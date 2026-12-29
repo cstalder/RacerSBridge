@@ -12,11 +12,11 @@ internal sealed class ConnectionForm : Form
     }
 
     private readonly ComboBox bikes = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
-    private readonly Button refresh = new() { Text = "Actualiser", AutoSize = true };
-    private readonly Button connect = new() { Text = "Connecter", AutoSize = true, Enabled = false };
-    private readonly CheckBox allowWrites = new() { Text = "Autoriser les écritures", AutoSize = true, Checked = true };
-    private readonly CheckBox allowLan = new() { Text = "Autoriser les connexions sur le réseau local", AutoSize = true };
-    private readonly CheckBox traceRouvy = new() { Text = "Afficher les trames DIRCON brutes", AutoSize = true };
+    private readonly Button refresh = new() { Text = "Refresh", AutoSize = true };
+    private readonly Button connect = new() { Text = "Connect", AutoSize = true, Enabled = false };
+    private readonly CheckBox allowWrites = new() { Text = "Allow writes", AutoSize = true, Checked = true };
+    private readonly CheckBox allowLan = new() { Text = "Allow connections from the local network", AutoSize = true };
+    private readonly CheckBox traceRouvy = new() { Text = "Show raw DIRCON frames", AutoSize = true };
     private readonly BridgeSettings settings = BridgeSettings.Load();
     private readonly NumericUpDown wattsPerGear = new() { Minimum = 0, Maximum = 500, DecimalPlaces = 1, Increment = 1, Width = 90 };
     private readonly NumericUpDown wattsPerGrade = new() { Minimum = 0, Maximum = 500, DecimalPlaces = 1, Increment = 1, Width = 90 };
@@ -63,7 +63,7 @@ internal sealed class ConnectionForm : Form
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1 };
         var picker = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
         picker.Controls.AddRange([bikes, refresh]);
-        layout.Controls.Add(new Label { Text = "Vélo Bluetooth", AutoSize = true });
+        layout.Controls.Add(new Label { Text = "Bluetooth bike", AutoSize = true });
         layout.Controls.Add(picker);
         layout.Controls.Add(allowWrites);
         layout.Controls.Add(allowLan);
@@ -71,8 +71,8 @@ internal sealed class ConnectionForm : Form
         var powerFormula = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
         wattsPerGear.Value = (decimal)Math.Clamp(settings.WattsPerGearRatio, 0, 500);
         wattsPerGrade.Value = (decimal)Math.Clamp(settings.WattsPerGradePercent, 0, 500);
-        powerFormula.Controls.AddRange([new Label { Text = "Watts par unité de rapport", AutoSize = true, Padding = new Padding(0, 6, 0, 0) }, wattsPerGear,
-            new Label { Text = "Watts par % de pente", AutoSize = true, Padding = new Padding(8, 6, 0, 0) }, wattsPerGrade]);
+        powerFormula.Controls.AddRange([new Label { Text = "Watts per gear ratio unit", AutoSize = true, Padding = new Padding(0, 6, 0, 0) }, wattsPerGear,
+            new Label { Text = "Watts per % grade", AutoSize = true, Padding = new Padding(8, 6, 0, 0) }, wattsPerGrade]);
         layout.Controls.Add(powerFormula);
         wattsPerGear.ValueChanged += (_, _) => SavePowerSettings();
         wattsPerGrade.ValueChanged += (_, _) => SavePowerSettings();
@@ -80,13 +80,13 @@ internal sealed class ConnectionForm : Form
         layout.Controls.Add(status);
         layout.Controls.Add(updateNotice);
         layout.Controls.Add(powerStatus);
-        layout.Controls.Add(new Label { Text = "Périphériques et connexions", AutoSize = true });
-        peerList.Columns.Add("Périphérique / application", 300);
-        peerList.Columns.Add("Allumé", 70, HorizontalAlignment.Center);
+        layout.Controls.Add(new Label { Text = "Devices and connections", AutoSize = true });
+        peerList.Columns.Add("Device / application", 300);
+        peerList.Columns.Add("On", 70, HorizontalAlignment.Center);
         peerList.Columns.Add("App", 60, HorizontalAlignment.Center);
-        peerList.Columns.Add("Détail", 260);
+        peerList.Columns.Add("Details", 260);
         layout.Controls.Add(peerList);
-        layout.Controls.Add(new Label { Text = "Journal", AutoSize = true });
+        layout.Controls.Add(new Label { Text = "Log", AutoSize = true });
         layout.Controls.Add(journal);
         layout.RowCount = 14;
         for (int row = 0; row < layout.RowCount - 1; row++)
@@ -122,7 +122,7 @@ internal sealed class ConnectionForm : Form
             if (activeConnection is { } connection)
             {
                 connect.Enabled = false;
-                status.Text = "Déconnexion en cours…";
+                status.Text = "Disconnecting…";
                 connection.Cancel();
             }
             else
@@ -170,7 +170,7 @@ internal sealed class ConnectionForm : Form
                         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ObjectDisposedException)
                         {
                             fileWriteFailed = true;
-                            warning = $"Journal fichier interrompu : {error.Message}";
+                            warning = $"File logging stopped: {error.Message}";
                         }
                     }
                 }
@@ -274,14 +274,14 @@ internal sealed class ConnectionForm : Form
             if (release is null || closing || IsDisposed)
                 return;
 
-            updateNotice.Text = $"Une nouvelle version ({release.Version}) est disponible. Ouvrir la release";
+            updateNotice.Text = $"Version {release.Version} is available. View release";
             updateNotice.Tag = release.PageUri;
             updateNotice.Visible = true;
-            Console.WriteLine($"Mise à jour | Version {release.Version} disponible : {release.PageUri}");
+            Console.WriteLine($"Update | Version {release.Version} available: {release.PageUri}");
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException)
         {
-            Console.WriteLine($"Mise à jour | Vérification indisponible : {error.Message}");
+            Console.WriteLine($"Update | Check failed: {error.Message}");
         }
     }
 
@@ -289,7 +289,7 @@ internal sealed class ConnectionForm : Form
     {
         refresh.Enabled = false;
         connect.Enabled = false;
-        status.Text = "Recherche des vélos connus de Windows…";
+        status.Text = "Looking for bikes known to Windows…";
         try
         {
             var selectedPath = (bikes.SelectedItem as BikeChoice)?.Device.DevicePath;
@@ -299,7 +299,7 @@ internal sealed class ConnectionForm : Form
                 .OrderBy(device => device.PropertyFriendlyName)
                 .Select(device => new BikeChoice(device)).ToArray());
 
-            Console.WriteLine($"Bluetooth | {devices.Length} périphérique(s) connu(s) de Windows.");
+            Console.WriteLine($"Bluetooth | {devices.Length} device(s) known to Windows.");
             bikes.Items.Clear();
             bikes.Items.AddRange(devices);
             int selected = Array.FindIndex(devices, choice => choice.Device.DevicePath == selectedPath);
@@ -311,8 +311,8 @@ internal sealed class ConnectionForm : Form
                     string.Equals(choice.Device.PropertyFriendlyName, "RACER S", StringComparison.OrdinalIgnoreCase));
             bikes.SelectedIndex = selected;
             status.Text = devices.Length == 0
-                ? "Aucun périphérique Bluetooth LE connu de Windows."
-                : "Sélectionnez le vélo, puis cliquez sur Connecter.";
+                ? "No Bluetooth LE devices known to Windows."
+                : "Select the bike, then click Connect.";
         }
         catch (Exception error)
         {
@@ -336,10 +336,10 @@ internal sealed class ConnectionForm : Form
         bool write = allowWrites.Checked;
         bool trace = traceRouvy.Checked;
         bool lan = allowLan.Checked;
-        string mode = write ? "écriture autorisée" : "lecture seule";
-        Console.WriteLine($"Mode de connexion : {mode}.");
+        string mode = write ? "writes enabled" : "read-only";
+        Console.WriteLine($"Connection mode: {mode}.");
         bikes.Enabled = refresh.Enabled = connect.Enabled = allowWrites.Enabled = traceRouvy.Enabled = allowLan.Enabled = false;
-        status.Text = $"Connexion à {choice}…";
+        status.Text = $"Connecting to {choice}…";
         var measurements = new Progress<string>(message =>
         {
             if (activeConnection == stop && !stop.IsCancellationRequested && !closing && !IsDisposed)
@@ -349,27 +349,27 @@ internal sealed class ConnectionForm : Form
         {
             if (activeConnection == stop && !stop.IsCancellationRequested && !closing && !IsDisposed)
             {
-                status.Text = $"{message} Mode : {mode}.";
-                connect.Text = "Déconnecter";
+                status.Text = $"{message} Mode: {mode}.";
+                connect.Text = "Disconnect";
                 connect.Enabled = true;
                 AcceptButton = null;
             }
         });
         IProgress<BridgePeerUpdate> peerProgress = new Progress<BridgePeerUpdate>(UpdatePeerStatus);
         peerList.Items.Clear();
-        UpdatePeerStatus(new BridgePeerUpdate("physical-bike", "Vélo Bluetooth réel", "Connexion en cours…"));
+        UpdatePeerStatus(new BridgePeerUpdate("physical-bike", "Physical Bluetooth bike", "Connecting…"));
         try
         {
             await Task.Run(async () =>
             {
                 using var bike = await RacerSBike.ConnectAsync(choice.Device, write, stop.Token);
                 stop.Token.ThrowIfCancellationRequested();
-                peerProgress.Report(new BridgePeerUpdate("physical-bike", "Vélo Bluetooth réel",
-                    $"Connecté — {choice.Device.PropertyFriendlyName}" +
+                peerProgress.Report(new BridgePeerUpdate("physical-bike", "Physical Bluetooth bike",
+                    $"Connected — {choice.Device.PropertyFriendlyName}" +
                     (string.IsNullOrWhiteSpace(choice.Device.PropertyBTAddress) ? string.Empty : $" — BLE {choice.Device.PropertyBTAddress}"),
                     HardwareOn: true, ApplicationConnected: false));
-                peerProgress.Report(new BridgePeerUpdate("bike-commands", "Commandes du Racer S",
-                    bike.UseNetworkButtons ? "En attente de l’application" : "Indisponibles en lecture seule",
+                peerProgress.Report(new BridgePeerUpdate("bike-commands", "Racer S controls",
+                    bike.UseNetworkButtons ? "Waiting for the app" : "Unavailable in read-only mode",
                     HardwareOn: true, ApplicationConnected: false));
                 foreach (var field in bike.Identity.DisplayFields())
                     peerProgress.Report(new BridgePeerUpdate($"physical-identity:{field.Key}", field.Key, field.Value));
@@ -379,28 +379,28 @@ internal sealed class ConnectionForm : Form
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
-            status.Text = "Vélo déconnecté.";
-            Console.WriteLine("Kettler | Vélo déconnecté.");
+            status.Text = "Bike disconnected.";
+            Console.WriteLine("Kettler | Bike disconnected.");
         }
         catch (Exception error)
         {
             Console.Error.WriteLine(error.Message);
             status.Text = error.Message;
-            UpdatePeerStatus(new BridgePeerUpdate("physical-bike", "Vélo Bluetooth réel", "Échec de connexion",
+            UpdatePeerStatus(new BridgePeerUpdate("physical-bike", "Physical Bluetooth bike", "Connection failed",
                 HardwareOn: false, ApplicationConnected: false));
         }
         finally
         {
             if (activeConnection == stop)
             {
-                UpdatePeerStatus(new BridgePeerUpdate("physical-bike", "Vélo Bluetooth réel", "Déconnecté",
+                UpdatePeerStatus(new BridgePeerUpdate("physical-bike", "Physical Bluetooth bike", "Disconnected",
                     HardwareOn: false, ApplicationConnected: false));
-                UpdatePeerStatus(new BridgePeerUpdate("bike-commands", "Commandes du Racer S", "Déconnecté",
+                UpdatePeerStatus(new BridgePeerUpdate("bike-commands", "Racer S controls", "Disconnected",
                     HardwareOn: false, ApplicationConnected: false));
             }
             activeConnection = null;
             powerStatus.Text = string.Empty;
-            connect.Text = "Connecter";
+            connect.Text = "Connect";
             AcceptButton = connect;
             bikes.Enabled = refresh.Enabled = allowWrites.Enabled = traceRouvy.Enabled = allowLan.Enabled = true;
             connect.Enabled = bikes.SelectedIndex >= 0;

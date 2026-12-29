@@ -30,31 +30,31 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
         {
             device = new KettlerDevice(selectedDevice);
             if (!await device.InitializeAsync())
-                throw new InvalidOperationException("Initialisation BLE impossible.");
+                throw new InvalidOperationException("Could not initialize BLE.");
 
             var profile = KettlerRacerSProfile.FromDevice(device)
-                ?? throw new InvalidOperationException("Service Kettler BLE introuvable.");
+                ?? throw new InvalidOperationException("Kettler BLE service not found.");
             var service = profile.KettlerService;
             await service.ConnectAsync();
             if (write && service.PowerCharacteristic?.IsWritable != true)
-                throw new InvalidOperationException("Écriture de puissance indisponible.");
+                throw new InvalidOperationException("Power target writes unavailable.");
 
             if (write && !await service.SecuredCommandKettlerAsync(KETTLERSecuredCommands.EnableWriteOperations))
-                throw new InvalidOperationException("La console a refusé l’activation des écritures.");
+                throw new InvalidOperationException("The console refused to enable writes.");
 
             token.ThrowIfCancellationRequested();
             int? initialTarget = await ReadInitialTargetAsync(service);
 
             Console.WriteLine(initialTarget is int target
-                ? $"Kettler | Racer S connecté, consigne initiale {target} W."
-                : "Kettler | Racer S connecté. Consigne initiale non disponible.");
+                ? $"Kettler | Racer S connected, initial target {target} W."
+                : "Kettler | Racer S connected. Initial target unavailable.");
             var identity = await TrainerIdentity.ReadAsync(profile.DeviceInformation, profile.CyclingPower, token);
             var bike = new RacerSBike(device, service, write, identity) { lastTarget = initialTarget };
             if (!await bike.SubscribeToKettlerAsync())
             {
                 bike.Dispose();
                 device = null;
-                throw new InvalidOperationException("Mesures de puissance ou de cadence indisponibles.");
+                throw new InvalidOperationException("Power or cadence measurements unavailable.");
             }
             await bike.SubscribeToCscAsync(profile.CyclingSpeedAndCadence);
             return bike;
@@ -67,7 +67,7 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
         catch (Exception exception)
         {
             device?.Dispose();
-            throw new InvalidOperationException($"Connexion Racer S impossible : {exception.Message}", exception);
+            throw new InvalidOperationException($"Could not connect to Racer S: {exception.Message}", exception);
         }
     }
 
@@ -82,23 +82,23 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
             if (watts is >= MinimumWatts and <= MaximumWatts)
                 return watts;
 
-            Console.WriteLine($"Kettler | Consigne initiale renvoyée : {watts} W.");
+            Console.WriteLine($"Kettler | Initial target resent: {watts} W.");
         }
         catch (Exception error)
         {
-            Console.WriteLine($"Kettler | Lecture de la consigne initiale impossible : {error.Message}");
+            Console.WriteLine($"Kettler | Could not read the initial target: {error.Message}");
         }
         return null;
     }
 
     private async Task<bool> SubscribeToKettlerAsync()
     {
-        await SubscribeAsync(service.ButtonsCharacteristic, "Boutons 1010",
+        await SubscribeAsync(service.ButtonsCharacteristic, "Buttons 1010",
             (_, _, _, value) => HandleButtons(value));
-        await SubscribeAsync(service.GearShiftsCharacteristic, "Rapport 100C",
+        await SubscribeAsync(service.GearShiftsCharacteristic, "Gear 100C",
             (_, _, _, value) => Console.WriteLine(
-                $"Kettler | Rapport 100C RX {Convert.ToHexString(value)}."));
-        bool powerSubscribed = await SubscribeAsync(service.CurrentPowerCharacteristic, "Puissance",
+                $"Kettler | Gear 100C RX {Convert.ToHexString(value)}."));
+        bool powerSubscribed = await SubscribeAsync(service.CurrentPowerCharacteristic, "Power",
             (_, _, _, value) =>
             {
                 if (value.Length >= 2)
@@ -122,7 +122,7 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
     {
         if (csc is null)
         {
-            Console.WriteLine("Kettler | Service CSC absent.");
+            Console.WriteLine("Kettler | CSC service not found.");
             return;
         }
 
@@ -134,13 +134,13 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
                 CscFeature = await feature.GetValueAsync(true);
 
             if (CscFeature is { Length: 2 })
-                Console.WriteLine($"Kettler | Fonctionnalités CSC lues : {Convert.ToHexString(CscFeature)}.");
+                Console.WriteLine($"Kettler | CSC features: {Convert.ToHexString(CscFeature)}.");
             else
-                Console.WriteLine("Kettler | Fonctionnalités CSC indisponibles.");
+                Console.WriteLine("Kettler | CSC features unavailable.");
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Console.WriteLine($"Kettler | Initialisation CSC impossible : {error.Message}");
+            Console.WriteLine($"Kettler | Could not initialize CSC: {error.Message}");
         }
 
         // The bike can still send measurements if reading its feature flags failed.
@@ -163,15 +163,15 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
             var (target, next) = KettlerPowerTarget.Calculate(requestedWatts, cadence, previous);
             if (next != lastTarget && await TryApplyPowerAsync(next))
             {
-                string reason = $"consigne de ROUVY : {requestedWatts} W";
+                string reason = $"ROUVY target: {requestedWatts} W";
                 if (cadence <= 0)
-                    reason += " ; vélo à l’arrêt, charge minimale";
+                    reason += ", bike stopped, minimum load";
                 if (next != target)
                     reason += previous.HasValue
-                        ? $" ; variation limitée à {KettlerPowerTarget.MaxStepWatts} W par mise à jour"
-                        : " ; première consigne à la charge minimale";
+                        ? $", change limited to {KettlerPowerTarget.MaxStepWatts} W per update"
+                        : ", initial target set to minimum load";
 
-                Console.WriteLine($"Kettler | {(write ? "Envoi" : "Simulation")} : {next} W ({reason}) ; cible {target} W, mesuré {power} W.");
+                Console.WriteLine($"Kettler | {(write ? "Sending" : "Simulation")}: {next} W ({reason}), target {target} W, measured {power} W.");
             }
         }
 
@@ -180,8 +180,8 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
             var (target, next) = KettlerPowerTarget.CalculateRoute(grade, ratio, lastTarget);
             if (next != lastTarget && await TryApplyPowerAsync(next))
             {
-                Console.WriteLine($"Kettler | {(write ? "Envoi" : "Simulation")} : {next} W " +
-                    $"(pente {grade / 100.0:0.00} %, rapport {ratio:0.0000}) ; cible {target} W, mesuré {power} W.");
+                Console.WriteLine($"Kettler | {(write ? "Sending" : "Simulation")}: {next} W " +
+                    $"(grade {grade / 100.0:0.00} %, gear ratio {ratio:0.0000}), target {target} W, measured {power} W.");
             }
         }
 
@@ -199,7 +199,7 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
             await service.SetPowerAsync(watts);
             if (service.HasWriteError)
             {
-                Console.WriteLine($"Kettler | Échec BLE à {watts} W (0x{service.LastPowerWriteStatus:X8}). Consigne non confirmée, mesures maintenues.");
+                Console.WriteLine($"Kettler | BLE write failed at {watts} W (0x{service.LastPowerWriteStatus:X8}). Target unconfirmed, measurements will continue.");
                 return false;
             }
         }
@@ -222,17 +222,17 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
         if (mask == 0)
         {
             if (buttons.Reset)
-                action = "Remise à zéro";
+                action = "Reset";
             else if (buttons.PowerSteps != 0)
                 action = $"Console {buttons.PowerSteps:+0;-0}";
             else
-                action = "Aucune palette active";
-            detail = "aucun envoi";
+                action = "No active paddle";
+            detail = "nothing sent";
         }
         else if (!write)
         {
             action = DescribePaddle(buttons);
-            detail = "lecture seule";
+            detail = "read-only";
         }
         else
         {
@@ -240,17 +240,17 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
             Func<uint, bool>? relay = RelayOpenBikeControlButton ?? RelayTrainerButton ?? RelayNetworkButton;
             if (relay?.Invoke(mask) == true)
                 detail = ReferenceEquals(relay, RelayOpenBikeControlButton)
-                    ? "envoyé via OpenBikeControl"
-                    : "en file DIRCON";
+                    ? "sent via OpenBikeControl"
+                    : "queued for DIRCON";
             else
-                detail = "non transmis, vérifie la connexion des commandes";
+                detail = "not sent, check the controller connection";
         }
         Console.WriteLine($"Kettler | {action} — {detail}.");
     }
 
     private static string DescribePaddle((int PowerSteps, bool Reset, int Left, int Right) buttons)
     {
-        string side = buttons.Left != 0 ? "Gauche " : "Droite ";
+        string side = buttons.Left != 0 ? "Left " : "Right ";
         string direction = buttons.Left + buttons.Right > 0 ? "+" : "−";
         return side + direction;
     }
@@ -260,7 +260,7 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
     {
         if (characteristic is null)
         {
-            Console.WriteLine($"Kettler | {label} : caractéristique absente.");
+            Console.WriteLine($"Kettler | {label}: characteristic not found.");
             return false;
         }
 
@@ -271,14 +271,14 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
             if (await characteristic.AddNotificationAsync())
             {
                 subscriptions.Add((characteristic, handler));
-                Console.WriteLine($"Kettler | {label} : abonnement accepté par le pilote.");
+                Console.WriteLine($"Kettler | {label}: subscription accepted by the driver.");
                 return true;
             }
-            Console.WriteLine($"Kettler | {label} : abonnement refusé ou notifications indisponibles.");
+            Console.WriteLine($"Kettler | {label}: subscription rejected or notifications unavailable.");
         }
         catch (Exception error)
         {
-            Console.WriteLine($"Kettler | {label} : {error.Message}");
+            Console.WriteLine($"Kettler | {label}: {error.Message}");
         }
         characteristic.Notification -= handler;
         return false;

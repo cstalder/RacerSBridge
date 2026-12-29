@@ -29,7 +29,7 @@ internal static class DirconSimulator
             }
             catch (Exception ex) when (isRemote)
             {
-                Console.WriteLine($"{RideRemoteProtocol.DeviceName} | Télécommande indisponible : {ex.Message}");
+                Console.WriteLine($"{RideRemoteProtocol.DeviceName} | Remote unavailable: {ex.Message}");
             }
         }
 
@@ -38,7 +38,7 @@ internal static class DirconSimulator
             try { await OpenBikeControlServer.RunAsync(bike, stop.Token, peerUpdates); }
             catch (Exception ex) when (!stop.IsCancellationRequested)
             {
-                Console.WriteLine($"OpenBikeControl | Contrôleur indisponible : {ex.Message}");
+                Console.WriteLine($"OpenBikeControl | Controller unavailable: {ex.Message}");
             }
         }
     }
@@ -53,13 +53,13 @@ internal static class DirconSimulator
         listener.Start();
         using var discovery = new LocalTrainerDiscovery(name, port, bike.UseNetworkButtons, isRemote);
         if (isRemote)
-            Console.WriteLine($"DIRCON | Chercher {name} dans Remote control.");
+            Console.WriteLine($"DIRCON | Look for {name} under Remote control.");
         else
         {
             Console.WriteLine(allowLan
-                ? $"DIRCON | Chercher {Name} dans Smart trainer sur le PC ou sur le réseau local."
-                : $"DIRCON | Chercher {Name} dans Smart trainer sur ce PC.");
-            progress.Report($"Vélo connecté. Sélectionnez {Name} dans le simulateur.");
+                ? $"DIRCON | Look for {Name} under Smart trainer on this PC or the local network."
+                : $"DIRCON | Look for {Name} under Smart trainer on this PC.");
+            progress.Report($"Bike connected. Select {Name} in the simulator.");
         }
 
         var server = DirconServer.RunAsync(listener, name, allowLan,

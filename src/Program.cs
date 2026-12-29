@@ -1,8 +1,11 @@
+using System.Globalization;
+
 internal static class Program
 {
     [STAThread]
     private static void Main()
     {
+        CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("en-US");
         ApplicationConfiguration.Initialize();
         using var window = new ConnectionForm();
         var originalOut = Console.Out;
@@ -23,7 +26,7 @@ internal static class Program
         }
         catch (Exception error)
         {
-            logInitializationError = $"Impossible de créer le fichier de journal : {error.Message}";
+            logInitializationError = $"Could not create the log file: {error.Message}";
         }
 
         Console.SetOut(window.CreateLogWriter(originalOut, fileLog));
@@ -31,7 +34,7 @@ internal static class Program
         try
         {
             if (logPath is not null)
-                Console.WriteLine($"Journal complet : {logPath}");
+                Console.WriteLine($"Full log: {logPath}");
             else if (logInitializationError is not null)
                 Console.Error.WriteLine(logInitializationError);
             Application.Run(window);

@@ -75,7 +75,7 @@ internal static class DirconGatt
                 return AppendSensorLocation(csc, bike.Identity);
 
             case 1:
-                Console.WriteLine("DIRCON | Découverte du service trainer 0001.");
+                Console.WriteLine("DIRCON | Discovering trainer service 0001.");
                 return [..Uuid(id), ..Uuid(3), Write, ..Uuid(2), Notify, ..Uuid(4), Notify];
 
             default:
