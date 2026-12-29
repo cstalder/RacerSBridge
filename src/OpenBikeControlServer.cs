@@ -12,6 +12,11 @@ internal static class OpenBikeControlServer
     private const string ServiceUuid = "d273f680-d548-419d-b9d1-fa0472345229";
     private static readonly IPAddress Multicast = IPAddress.Parse("224.0.0.251");
 
+    internal static byte[] BuildAnnouncement(IPAddress address, ushort port = Port) =>
+        Discovery.BuildAnnouncement(address, port);
+
+    internal static byte[] DeviceReadyMessage => [0x02, 0xff, 0x01];
+
     internal static async Task RunAsync(RacerSBike bike, CancellationToken token,
         IProgress<BridgePeerUpdate>? peerUpdates = null)
     {
@@ -78,10 +83,12 @@ internal static class OpenBikeControlServer
         return [0x01, button, 0x01];
     }
 
-    private static async Task SendButtonsAsync(NetworkStream stream, ChannelReader<uint> buttons,
+    internal static byte[] EncodeButtonRelease(byte buttonId) => [0x01, buttonId, 0x00];
+
+    internal static async Task SendButtonsAsync(NetworkStream stream, ChannelReader<uint> buttons,
         CancellationToken token)
     {
-        await stream.WriteAsync(new byte[] { 0x02, 0xff, 0x01 }, token); // Battery not available, ready.
+        await stream.WriteAsync(DeviceReadyMessage, token);
         while (await buttons.WaitToReadAsync(token))
         {
             while (buttons.TryRead(out var mask))
@@ -91,7 +98,7 @@ internal static class OpenBikeControlServer
                 byte[] pressed = EncodeButtonChange(mask);
                 await stream.WriteAsync(pressed, token);
                 await Task.Delay(45, token);
-                await stream.WriteAsync(new byte[] { pressed[0], pressed[1], 0x00 }, token);
+                await stream.WriteAsync(EncodeButtonRelease(pressed[1]), token);
                 Console.WriteLine($"OpenBikeControl | Commande virtuelle {pressed[1] switch { 1 => "haut", _ => "bas" }} envoyée.");
             }
         }
@@ -164,7 +171,7 @@ internal static class OpenBikeControlServer
 
         public void Dispose() => udp.Dispose();
 
-        private static byte[] BuildAnnouncement(IPAddress address, ushort port)
+        internal static byte[] BuildAnnouncement(IPAddress address, ushort port)
         {
             string instance = $"{Name}.{Service}";
             const string host = "racers-virtual-controls.local";
