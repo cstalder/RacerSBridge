@@ -1,8 +1,6 @@
-using System.Buffers.Binary;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Text;
 
 internal sealed class LocalTrainerDiscovery : IDisposable
 {
@@ -41,24 +39,15 @@ internal sealed class LocalTrainerDiscovery : IDisposable
     {
         string instance = $"{name}.{Service}";
         string host = remote ? "racer-s-remote.local" : "ftms-simulator.local";
-        byte[] portBytes = new byte[6];
-        BinaryPrimitives.WriteUInt16BigEndian(portBytes.AsSpan(4), port);
+        if (remote)
+            return MdnsAnnouncement.Build(Service, instance, host, address, port,
+                "ble-service-uuids=0xFC82", "manufacturer-data=4A0908FC82",
+                "serial-number=01235", "mac-address=02:00:00:18:FC:82");
+
         string services = networkControls ? "0x1826,0x1818,0x1816,0xFC82" : "0x1826,0x1818,0x1816";
-        byte[] txt = remote
-            ? [.. Label("ble-service-uuids=0xFC82"),
-               .. Label("manufacturer-data=4A0908FC82"),
-               .. Label("serial-number=01235"), .. Label("mac-address=02:00:00:18:FC:82")]
-            : [
-            .. Label($"ble-service-uuids={services},{RideRemoteMessages.ServiceUuid}"),
-            .. Label("serial-number=01234"), .. Label("mac-address=02:00:00:18:26:01")
-        ];
-        return [
-            0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 3,
-            .. Record(Service, 12, false, DnsName(instance)),
-            .. Record(instance, 33, true, [.. portBytes, .. DnsName(host)]),
-            .. Record(instance, 16, true, txt),
-            .. Record(host, 1, true, address.GetAddressBytes())
-        ];
+        return MdnsAnnouncement.Build(Service, instance, host, address, port,
+            $"ble-service-uuids={services},{RideRemoteMessages.ServiceUuid}",
+            "serial-number=01234", "mac-address=02:00:00:18:26:01");
     }
 
     private void Configure(IPAddress address)
@@ -79,7 +68,7 @@ internal sealed class LocalTrainerDiscovery : IDisposable
         var receive = udp.ReceiveAsync(token).AsTask();
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
         var tick = timer.WaitForNextTickAsync(token).AsTask();
-        var serviceName = DnsName(Service);
+        var serviceName = MdnsAnnouncement.DnsName(Service);
         while (!token.IsCancellationRequested)
         {
             if (await Task.WhenAny(receive, tick) == tick)
@@ -100,16 +89,4 @@ internal sealed class LocalTrainerDiscovery : IDisposable
     }
 
     public void Dispose() => udp.Dispose();
-
-    private static byte[] DnsName(string name) => [.. name.Split('.').SelectMany(Label), 0];
-
-    private static byte[] Label(string value)
-    {
-        var bytes = Encoding.UTF8.GetBytes(value);
-        return [(byte)bytes.Length, .. bytes];
-    }
-
-    private static byte[] Record(string name, byte type, bool flush, byte[] value) =>
-        [.. DnsName(name), 0, type, flush ? (byte)0x80 : (byte)0, 1, 0, 0, 0, 15,
-            (byte)(value.Length >> 8), (byte)value.Length, .. value];
 }

@@ -1,5 +1,3 @@
-using System.Buffers.Binary;
-
 internal static class RideRemoteMessages
 {
     // GET 0x10: no optional data-change notifications enabled.
@@ -232,10 +230,10 @@ internal static class RideRemoteMessages
     {
         // Field order is measured power, cadence and speed in centimetres per second.
         var result = new List<byte>(12) { 0x03 };
-        uint power = (uint)Math.Max(0, (int)BinaryPrimitives.ReadInt16LittleEndian(ftmsData[6..]));
-        uint speed = (uint)Math.Round(BinaryPrimitives.ReadUInt16LittleEndian(ftmsData[2..]) / 3.6);
+        uint power = (uint)Math.Max(0, Ftms.ReadPowerWatts(ftmsData));
+        uint speed = (uint)Math.Round(Ftms.ReadSpeedHundredthsKmh(ftmsData) / 3.6);
         AddMeasurement(result, 0x08, power);
-        AddMeasurement(result, 0x10, (uint)(BinaryPrimitives.ReadUInt16LittleEndian(ftmsData[4..]) / 2));
+        AddMeasurement(result, 0x10, (uint)Ftms.ReadCadenceRpm(ftmsData));
         AddMeasurement(result, 0x18, speed);
         if (zwift)
         {

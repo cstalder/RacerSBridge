@@ -10,6 +10,12 @@ Au démarrage, `SafetyNotice.Confirm` précède la création de `ConnectionForm`
 
 Les propriétés persistantes de `BridgeSettings` sont publiques pour que `System.Text.Json` conserve aussi le vélo et les coefficients de puissance.
 
+## Encodage des trames
+
+`MdnsAnnouncement` encode les annonces IPv4 DIRCON et OpenBikeControl (PTR, SRV, TXT et A). Chaque service fournit ses propres propriétés TXT. Le port est en ordre réseau et les longueurs des chaînes comptent les octets UTF-8.
+
+`KETTLERService` décode les mesures et boutons du vélo. `Ftms` centralise le format fixe Indoor Bike Data du bridge (drapeaux 0x0044, little-endian, vitesse en centièmes de km/h, cadence en demi-tr/min et puissance signée en watts). RideOn convertit la vitesse en cm/s et tronque la cadence en tr/min entiers. Les mesures CSC natives restent relayées sans conversion.
+
 ## Objectif
 
 Le `LogWriter` horodate chaque ligne affichée et chaque ligne du fichier journal au format local `yyyy-MM-dd HH:mm:ss.fff`. Les messages multilignes sont séparés pour que chacune de leurs lignes reçoive son propre horodatage.

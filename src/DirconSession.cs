@@ -434,8 +434,8 @@ internal sealed class DirconSession(
                 continue;
 
             var (data, targetWatts) = await ReadBikeAsync();
-            int watts = BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(6));
-            double rpm = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(4)) / 2.0;
+            int watts = Ftms.ReadPowerWatts(data);
+            double rpm = Ftms.ReadCadenceRpm(data);
             await SendMeasurementsAsync(data, rpm);
 
             string targetText = targetWatts is int power ? $"{power} W" : "—";
@@ -472,7 +472,7 @@ internal sealed class DirconSession(
         }
 
         if (cyclingPowerEnabled)
-            await NotifyAsync(0x2a63, [0, 0, data[6], data[7]]);
+            await NotifyAsync(0x2a63, Ftms.ToCyclingPowerMeasurement(data));
 
         if (shiftingDataEnabled > 0)
         {

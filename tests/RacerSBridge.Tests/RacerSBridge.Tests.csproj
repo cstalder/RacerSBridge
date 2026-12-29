@@ -10,6 +10,7 @@
     <PackageReference Include="MSTest" Version="3.6.4" />
     <Compile Include="../../src/RideRemoteMessages.cs" Link="RideRemoteMessages.cs" />
     <Compile Include="../../src/RideRemoteProtocol.cs" Link="RideRemoteProtocol.cs" />
+    <Compile Include="../../src/MdnsAnnouncement.cs" Link="MdnsAnnouncement.cs" />
     <Compile Include="../../src/LocalTrainerDiscovery.cs" Link="LocalTrainerDiscovery.cs" />
     <Compile Include="../../src/DirconServer.cs" Link="DirconServer.cs" />
     <Compile Include="../../src/DirconSimulator.cs" Link="DirconSimulator.cs" />

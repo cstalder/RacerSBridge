@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using BleApi.Discover.net.DataContracts;
 using KettlerDevice = BleBridge.Net.InfoStaDev.BleDevice.BLEDevice;
 using BleBridge.NET;
@@ -185,10 +184,7 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
             }
         }
 
-        byte[] data = [0x44, 0, 0, 0, 0, 0, 0, 0];
-        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(2), (ushort)Math.Clamp(Math.Round(speedKmh * 100), 0, ushort.MaxValue));
-        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(4), (ushort)Math.Clamp(Math.Round(cadence * 2), 0, ushort.MaxValue));
-        BinaryPrimitives.WriteInt16LittleEndian(data.AsSpan(6), (short)Math.Clamp(power, short.MinValue, short.MaxValue));
+        byte[] data = Ftms.EncodeIndoorBikeData(speedKmh, cadence, power);
         return (data, lastTarget);
     }
 

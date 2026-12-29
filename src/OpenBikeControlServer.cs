@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Text;
 using System.Threading.Channels;
 
 internal static class OpenBikeControlServer
@@ -146,7 +145,7 @@ internal static class OpenBikeControlServer
         internal async Task RunAsync(CancellationToken token)
         {
             var endpoint = new IPEndPoint(Multicast, 5353);
-            var serviceName = DnsName(Service);
+            var serviceName = MdnsAnnouncement.DnsName(Service);
             await udp.SendAsync(announcement, endpoint, token);
             var receive = udp.ReceiveAsync(token).AsTask();
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
@@ -175,29 +174,9 @@ internal static class OpenBikeControlServer
         {
             string instance = $"{Name}.{Service}";
             const string host = "racers-virtual-controls.local";
-            byte[] portBytes = new byte[6];
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(portBytes.AsSpan(4), port);
-            byte[] txt = [.. Txt("version=1"), .. Txt("id=racersbridge-racers-virtual"),
-                .. Txt($"name={Name}"), .. Txt($"service-uuids={ServiceUuid}"),
-                .. Txt("manufacturer=Kettler"), .. Txt("model=Racer S")];
-            return [
-                0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 3,
-                .. Record(Service, 12, false, DnsName(instance)),
-                .. Record(instance, 33, true, [.. portBytes, .. DnsName(host)]),
-                .. Record(instance, 16, true, txt),
-                .. Record(host, 1, true, address.GetAddressBytes())
-            ];
+            return MdnsAnnouncement.Build(Service, instance, host, address, port,
+                "version=1", "id=racersbridge-racers-virtual", $"name={Name}",
+                $"service-uuids={ServiceUuid}", "manufacturer=Kettler", "model=Racer S");
         }
-
-        private static byte[] DnsName(string value) => [.. value.Split('.').SelectMany(Txt), 0];
-        private static byte[] Txt(string value)
-        {
-            byte[] bytes = Encoding.UTF8.GetBytes(value);
-            return [(byte)bytes.Length, .. bytes];
-        }
-
-        private static byte[] Record(string name, byte type, bool flush, byte[] value) =>
-            [.. DnsName(name), 0, type, flush ? (byte)0x80 : (byte)0, 1, 0, 0, 0, 15,
-                (byte)(value.Length >> 8), (byte)value.Length, .. value];
     }
 }
