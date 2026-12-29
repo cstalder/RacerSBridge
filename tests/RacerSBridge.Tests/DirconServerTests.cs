@@ -14,8 +14,10 @@ public sealed class DirconServerTests
         trainer.Start();
         remote.Start();
         var servers = Task.WhenAll(
-            DirconServer.RunAsync(trainer, "Trainer", false, EchoAsync, stop.Token),
-            DirconServer.RunAsync(remote, "Remote", false, EchoAsync, stop.Token));
+            DirconServer.RunAsync(trainer, "Trainer", false,
+                (stream, _, token) => EchoAsync(stream, token), stop.Token),
+            DirconServer.RunAsync(remote, "Remote", false,
+                (stream, _, token) => EchoAsync(stream, token), stop.Token));
         try
         {
             using var bike = new TcpClient();
