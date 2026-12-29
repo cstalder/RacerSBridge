@@ -111,6 +111,52 @@ public sealed class ZwiftTests
     }
 
     [TestMethod]
+    public async Task RelaysNativeCscMeasurementBytesWithoutRebuildingThem()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var token = timeout.Token;
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var client = new TcpClient();
+        await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint, token);
+        using var peer = await listener.AcceptTcpClientAsync(token);
+        var bike = new RacerSBike();
+        var session = DirconSimulator.ServeAsync(peer.GetStream(), bike, false, new Progress<string>(), token);
+        var stream = client.GetStream();
+        const string cscUuid = "00002A5B00001000800000805F9B34FB";
+        try
+        {
+            byte[] subscribe = [1, 5, 1, 0, 0, 17, ..Convert.FromHexString(cscUuid), 1];
+            await stream.WriteAsync(subscribe, token);
+            byte[] reply = new byte[22];
+            await stream.ReadExactlyAsync(reply, token);
+            Assert.AreEqual("010501000010" + cscUuid, Convert.ToHexString(reply));
+
+            const string featureUuid = "00002A5C00001000800000805F9B34FB";
+            byte[] readFeature = [1, 3, 2, 0, 0, 16, ..Convert.FromHexString(featureUuid)];
+            await stream.WriteAsync(readFeature, token);
+            byte[] featureReply = new byte[24];
+            await stream.ReadExactlyAsync(featureReply, token);
+            Assert.AreEqual("010302000012" + featureUuid + "0300", Convert.ToHexString(featureReply));
+
+            byte[] nativeMeasurement = [0x03, 0x00, 0x78, 0x56, 0x34, 0x12, 0xab, 0xcd, 0x34, 0x12, 0x78, 0x56];
+            bike.PublishCscMeasurement(nativeMeasurement);
+
+            byte[] header = new byte[6];
+            await stream.ReadExactlyAsync(header, token);
+            Assert.AreEqual("01060000001C", Convert.ToHexString(header));
+            byte[] data = new byte[28];
+            await stream.ReadExactlyAsync(data, token);
+            CollectionAssert.AreEqual(Convert.FromHexString(cscUuid + Convert.ToHexString(nativeMeasurement)), data);
+        }
+        finally
+        {
+            client.Close();
+            await session.WaitAsync(TimeSpan.FromSeconds(3));
+        }
+    }
+
+    [TestMethod]
     public void RideOn0204SelectsZwiftMeasurements()
     {
         var request = Convert.FromHexString("526964654F6E0204");
