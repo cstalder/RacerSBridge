@@ -166,6 +166,7 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
     internal bool UseNetworkButtons => write;
     internal volatile Func<uint, bool>? RelayNetworkButton;
     internal volatile Func<uint, bool>? RelayTrainerButton;
+    internal volatile Func<uint, bool>? RelayOpenBikeControlButton;
 
     private void HandleButtons(byte[] value)
     {
@@ -175,10 +176,18 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
             ? buttons.Reset ? "Remise à zéro" : buttons.PowerSteps != 0
                 ? $"Console {buttons.PowerSteps:+0;-0}" : "Aucune palette active"
             : (buttons.Left != 0 ? "Gauche " : "Droite ") + (buttons.Left + buttons.Right > 0 ? "+" : "−");
-        string detail = mask == 0 ? "aucun envoi"
-            : !write ? "lecture seule"
-            : (RelayTrainerButton ?? RelayNetworkButton)?.Invoke(mask) == true ? "en file DIRCON"
-            : "non transmis, vérifie la connexion des commandes";
+        string detail;
+        if (mask == 0)
+            detail = "aucun envoi";
+        else if (!write)
+            detail = "lecture seule";
+        else
+        {
+            Func<uint, bool>? relay = RelayOpenBikeControlButton ?? RelayTrainerButton ?? RelayNetworkButton;
+            detail = relay?.Invoke(mask) == true
+                ? ReferenceEquals(relay, RelayOpenBikeControlButton) ? "envoyé via OpenBikeControl" : "en file DIRCON"
+                : "non transmis, vérifie la connexion des commandes";
+        }
         Console.WriteLine($"Kettler | {action} — {detail}.");
     }
 

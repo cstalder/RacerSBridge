@@ -7,6 +7,7 @@ internal sealed class RacerSBike
     internal bool UseNetworkButtons => true;
     internal volatile Func<uint, bool>? RelayTrainerButton;
     internal volatile Func<uint, bool>? RelayNetworkButton;
+    internal volatile Func<uint, bool>? RelayOpenBikeControlButton;
 
     internal Task<(byte[] Data, int? TargetWatts)> ReadAndApplyAsync(
         int? watts, int? grade, double? ratio, CancellationToken token)

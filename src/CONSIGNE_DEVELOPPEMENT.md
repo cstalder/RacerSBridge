@@ -20,6 +20,7 @@ La première validation avec des mesures simulées a confirmé la découverte du
 
 - `LocalTrainerDiscovery.cs` publie l’annonce mDNS.
 - `DirconSimulator.cs` gère les échanges FTMS via DIRCON. Préserver la prise en charge du suffixe d’abonnement `01 01` envoyé par Rouvy.
+- `OpenBikeControlServer.cs` publie les commandes du Racer S comme contrôleur OpenBikeControl réseau pour MyWhoosh, sans remplacer les annonces DIRCON utilisées par Zwift et Rouvy.
 - Le démarrage ouvre la fenêtre de connexion. Les écritures sont autorisées par défaut.
 
 ## Réutiliser BleBridge.NET
@@ -63,6 +64,8 @@ Le test d’intégration de `ZwiftTests.cs` utilise le serveur DIRCON sur une co
 Les tests unitaires dédiés à Zwift sont dans `tests/RacerSBridge.Tests/ZwiftTests.cs`. Ils couvrent RideOn 0204, les mesures, les réponses GET d’identité, de configuration des palettes et de batterie enregistrées lors du couplage, ainsi que les acquittements SET.
 
 Pour Zwift et MyWhoosh, sélectionner Racer S Virtual. Avec les écritures autorisées, le vélo annonce FC82 avec FTMS et Cycling Power. Les services 0001 et FC82 partagent les caractéristiques 0002, 0003 et 0004. Vérifier la détection des deux annonces dans Rouvy et Zwift.
+
+Pour MyWhoosh, `OpenBikeControlServer.cs` annonce un contrôleur sur `_openbikecontrol._tcp.local` et ouvre un endpoint TCP sur le port 36868. Le nom d’appareil est Racer S Virtual; les métadonnées annoncent le protocole v1, le fabricant Kettler et le modèle Racer S. À la connexion MyWhoosh, le bridge envoie l’état « prêt » puis encode les palettes physiques selon OpenBikeControl : bouton `0x01` pour rapport supérieur, `0x02` pour rapport inférieur, avec un événement appui puis relâchement. L’intégration réseau est active quand **Autoriser les écritures** est coché. Elle cohabite avec DIRCON : si MyWhoosh est connecté à OpenBikeControl, ses palettes sont envoyées par ce canal; sinon les relais Zwift/Rouvy existants restent utilisés. Vérifier dans MyWhoosh que Racer S Virtual est découvert via LAN, puis confirmer séparément la montée et la descente de rapport et les lignes de connexion/appuis dans le journal.
 
 Après RideOn 0204, Zwift accepte la réponse minimale à GET 000800 avec la version du protocole et les deux blocs de capacités. Les champs d’identité supplémentaires ont provoqué une erreur de décodage. GET 1024 décrit les quatre palettes. GET 771 indique 100 % pour le contrôleur virtuel alimenté en permanence. Après abonnement à 0002, le bridge envoie les appuis et relâchements et répète l’état relâché après cinq secondes d’inactivité.
 

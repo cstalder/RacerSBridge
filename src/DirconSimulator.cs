@@ -15,11 +15,13 @@ internal static class DirconSimulator
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var trainer = ListenAsync(false);
         var remote = bike.UseNetworkButtons ? ListenAsync(true) : Task.CompletedTask;
+        var openBikeControl = bike.UseNetworkButtons ? ListenOpenBikeControlAsync() : Task.CompletedTask;
         try { await trainer; }
         finally
         {
             stop.Cancel();
-            await remote;
+            try { await Task.WhenAll(remote, openBikeControl); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         }
 
         async Task ListenAsync(bool isRemote)
@@ -31,6 +33,15 @@ internal static class DirconSimulator
             catch (Exception ex) when (isRemote)
             {
                 Console.WriteLine($"{RideRemoteProtocol.DeviceName} | Télécommande indisponible : {ex.Message}");
+            }
+        }
+
+        async Task ListenOpenBikeControlAsync()
+        {
+            try { await OpenBikeControlServer.RunAsync(bike, stop.Token, peerUpdates); }
+            catch (Exception ex) when (!stop.IsCancellationRequested)
+            {
+                Console.WriteLine($"OpenBikeControl | Contrôleur indisponible : {ex.Message}");
             }
         }
     }
