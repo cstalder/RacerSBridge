@@ -9,15 +9,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-  <PropertyGroup>
-    <LocalBleProject>$(MSBuildThisFileDirectory)..\..\BleBridge.Libraries\BleBridge.Net.InTheHand.BluetoothLE\src\BleBridge.Net.InTheHand.BluetoothLE.csproj</LocalBleProject>
-    <UseLocalBleLibraries Condition="'$(UseLocalBleLibraries)' == '' and '$(Configuration)' == 'Debug' and Exists('$(LocalBleProject)')">true</UseLocalBleLibraries>
-  </PropertyGroup>
-  <ItemGroup Condition="'$(UseLocalBleLibraries)' == 'true'">
-    <ProjectReference Include="$(LocalBleProject)" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(UseLocalBleLibraries)' != 'true'">
-    <PackageReference Include="BleBridge.Net.InTheHand.BluetoothLE" Version="0.1.0-preview.2" />
+  <ItemGroup>
+    <PackageReference Include="BleBridge.Net.InTheHand.BluetoothLE" Version="1.0.0" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../DISCLAIMER.md" LogicalName="DISCLAIMER.md" />
