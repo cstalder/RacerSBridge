@@ -1,5 +1,5 @@
 using System.Globalization;
-using BleBridge.Net.InfoStaDev;
+using BleBridge.Net.InTheHand.BluetoothLE;
 
 internal static class Program
 {
@@ -12,7 +12,8 @@ internal static class Program
         if (!SafetyNotice.Confirm(settings))
             return;
 
-        using var window = new ConnectionForm(settings, new BLEDeviceDiscovery());
+        var discovery = new BLEDeviceDiscovery { RefreshEmptyServiceAsync = WindowsGatt.RefreshAsync };
+        using var window = new ConnectionForm(settings, discovery);
         var originalOut = Console.Out;
         var originalError = Console.Error;
 

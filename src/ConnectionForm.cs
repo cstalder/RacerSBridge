@@ -291,15 +291,18 @@ internal sealed class ConnectionForm : Form
     {
         refresh.Enabled = false;
         connect.Enabled = false;
-        status.Text = "Looking for Bluetooth LE devices known to Windows…";
+        status.Text = "Loading paired Bluetooth LE devices…";
         try
         {
             var selectedId = (bikes.SelectedItem as BikeChoice)?.Device.Id;
-            var devices = (await deviceDiscovery.DiscoverAsync())
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var candidates = await deviceDiscovery.DiscoverAsync();
+            timer.Stop();
+            var devices = candidates
                 .Select(device => new BikeChoice(device))
                 .ToArray();
 
-            Console.WriteLine($"Bluetooth | {devices.Length} device(s) known to Windows.");
+            Console.WriteLine($"Bluetooth | {devices.Length} paired BLE device(s) listed in {timer.ElapsedMilliseconds} ms.");
             bikes.Items.Clear();
             bikes.Items.AddRange(devices);
             int selected = Array.FindIndex(devices, choice => choice.Device.Id == selectedId);
@@ -311,7 +314,7 @@ internal sealed class ConnectionForm : Form
                     string.Equals(choice.Device.Name, "RACER S", StringComparison.OrdinalIgnoreCase));
             bikes.SelectedIndex = selected;
             status.Text = devices.Length == 0
-                ? "No Bluetooth LE devices known to Windows."
+                ? "No paired Bluetooth LE devices found."
                 : "Select the bike, then click Connect.";
         }
         catch (Exception error)

@@ -5,6 +5,6 @@
     <Project Path="../BleBridge.Libraries/BleApi.net/src/BleApi.net.csproj" />
     <Project Path="../BleBridge.Libraries/BleApi.Discover.net/src/BleApi.Discover.net.csproj" />
     <Project Path="../BleBridge.Libraries/BleBridge.NET/src/BleBridge.NET.csproj" />
-    <Project Path="../BleBridge.Libraries/BleBridge.Net.InfoStaDev/src/BleBridge.Net.InfoStaDev.csproj" />
+    <Project Path="../BleBridge.Libraries/BleBridge.Net.InTheHand.BluetoothLE/src/BleBridge.Net.InTheHand.BluetoothLE.csproj" />
   </Folder>
 </Solution>

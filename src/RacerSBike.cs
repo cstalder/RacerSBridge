@@ -32,10 +32,23 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
                 ?? throw new InvalidOperationException("Kettler BLE service not found.");
             var service = profile.KettlerService;
             await service.ConnectAsync();
+
             var powerTarget = service.PowerCharacteristic;
-            Console.WriteLine($"Kettler | Power target write capabilities: with response={powerTarget?.IsWritable == true}, without response={powerTarget?.IsWritableWithoutResponse == true}.");
-            if (write && (powerTarget is null || (!powerTarget.IsWritable && !powerTarget.IsWritableWithoutResponse)))
-                throw new InvalidOperationException("Power target does not advertise a supported write mode.");
+            if (powerTarget is null)
+            {
+                var ids = service.Characteristics.Select(item => item.CharacteristicUuid.LongUuid);
+                Console.WriteLine($"Kettler | Power target 100E missing. Connected={await device.IsConnectedAsync()}, service={KETTLERService.CharacteristicUuid}, characteristics={service.Characteristics.Count}.");
+                if (service.Characteristics.Count > 0)
+                    Console.WriteLine($"Kettler | Characteristic UUIDs: {string.Join(", ", ids)}.");
+                if (write)
+                    throw new InvalidOperationException("Power target characteristic 100E was not found.");
+            }
+            else
+            {
+                Console.WriteLine($"Kettler | Power target 100E found. Read={powerTarget.IsReadable}, write with response={powerTarget.IsWritable}, without response={powerTarget.IsWritableWithoutResponse}.");
+                if (write && !powerTarget.IsWritable && !powerTarget.IsWritableWithoutResponse)
+                    throw new InvalidOperationException("Power target 100E does not advertise a supported write mode.");
+            }
 
             if (write && !await service.SecuredCommandKettlerAsync(KETTLERSecuredCommands.EnableWriteOperations))
                 throw new InvalidOperationException("The console refused to enable writes.");
