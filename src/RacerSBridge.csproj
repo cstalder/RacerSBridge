@@ -10,6 +10,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="BleApi.net" Version="1.0.0" />
     <PackageReference Include="BleBridge.Net.InTheHand.BluetoothLE" Version="1.0.0" />
   </ItemGroup>
   <ItemGroup>

@@ -6,7 +6,7 @@ Read the [safety and liability notice](DISCLAIMER.md) before riding. With **Allo
 
 ## Build and run
 
-Use Windows x64 and a .NET SDK that supports .NET 10. The NuGet configuration expects the BleBridge.Libraries checkout alongside this repository. Build that solution in Release first to generate its preview packages in artifacts/packages.
+Use Windows x64 and a .NET SDK that supports .NET 10. Dependencies are restored from NuGet.org.
 
 ```powershell
 dotnet build RacerSBridge.sln -c Release
