@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using BleApi.NET;
 
 internal static class Ftms
 {
@@ -20,13 +21,13 @@ internal static class Ftms
     }
 
     internal static int ReadPowerWatts(ReadOnlySpan<byte> data) =>
-        BinaryPrimitives.ReadInt16LittleEndian(data[PowerOffset..]);
+        (short)Helper.ShortFromBytes(data[PowerOffset..].ToArray());
 
     internal static double ReadCadenceRpm(ReadOnlySpan<byte> data) =>
-        BinaryPrimitives.ReadUInt16LittleEndian(data[CadenceOffset..]) / 2.0;
+        Helper.ShortFromBytes(data[CadenceOffset..].ToArray()) / 2.0;
 
     internal static ushort ReadSpeedHundredthsKmh(ReadOnlySpan<byte> data) =>
-        BinaryPrimitives.ReadUInt16LittleEndian(data[SpeedOffset..]);
+        Helper.ShortFromBytes(data[SpeedOffset..].ToArray());
 
     internal static byte[] ToCyclingPowerMeasurement(ReadOnlySpan<byte> data) =>
         [0, 0, data[PowerOffset], data[PowerOffset + 1]];

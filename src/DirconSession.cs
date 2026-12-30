@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
+using BleApi.NET;
 using static DirconGatt;
 
 /// <summary>Owns the subscriptions, control state and outgoing messages of one DIRCON connection.</summary>
@@ -192,7 +193,7 @@ internal sealed class DirconSession(
         if (payload[16] <= 1 && payload[17] == 1)
             return payload[16];
 
-        return BinaryPrimitives.ReadUInt16LittleEndian(payload.AsSpan(16));
+        return Helper.ShortFromBytes(payload[16..]);
     }
 
     private bool CanReplyToRideRemote => shiftingResponsesEnabled || shiftingDataEnabled > 0;
@@ -323,13 +324,13 @@ internal sealed class DirconSession(
         switch (opcode)
         {
             case 0x11: // Simulation parameters
-                int grade = BinaryPrimitives.ReadInt16LittleEndian(request.Value[3..]);
+                int grade = (short)Helper.ShortFromBytes(request.Value[3..].ToArray());
                 target = target with { Grade = grade, Watts = null };
                 LogTarget(grade: grade);
                 break;
 
             case 0x05: // Target power
-                int watts = BinaryPrimitives.ReadInt16LittleEndian(request.Value[1..]);
+                int watts = (short)Helper.ShortFromBytes(request.Value[1..].ToArray());
                 if (watts is < RacerSBike.MinimumWatts or > RacerSBike.MaximumWatts)
                 {
                     Console.WriteLine($"FTMS | ERG target rejected: {watts} W, outside the range {RacerSBike.MinimumWatts}–{RacerSBike.MaximumWatts} W.");
