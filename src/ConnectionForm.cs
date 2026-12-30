@@ -1,16 +1,16 @@
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
-using BleApi.Discover.net.DataContracts;
-using KettlerDevices = BleBridge.Net.InfoStaDev.BledDevicesHelper;
+using BleBridge.NET.BleDevice;
 
 internal sealed class ConnectionForm : Form
 {
-    private sealed record BikeChoice(BthLeDeviceInfo Device)
+    private sealed record BikeChoice(BLEDeviceCandidate Device)
     {
-        public override string ToString() => Device.PropertyFriendlyName;
+        public override string ToString() => Device.Name;
     }
 
+    private readonly IBLEDeviceDiscovery deviceDiscovery;
     private readonly ComboBox bikes = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
     private readonly Button refresh = new() { Text = "Refresh", AutoSize = true };
     private readonly Button connect = new() { Text = "Connect", AutoSize = true, Enabled = false };
@@ -49,9 +49,10 @@ internal sealed class ConnectionForm : Form
     private Task? operation;
     private bool closing;
 
-    internal ConnectionForm(BridgeSettings settings)
+    internal ConnectionForm(BridgeSettings settings, IBLEDeviceDiscovery deviceDiscovery)
     {
         this.settings = settings;
+        this.deviceDiscovery = deviceDiscovery;
         Text = "Racer S Bridge";
         Font = SystemFonts.MessageBoxFont!;
         AutoScaleMode = AutoScaleMode.Font;
@@ -101,9 +102,9 @@ internal sealed class ConnectionForm : Form
         bikes.SelectedIndexChanged += (_, _) =>
         {
             connect.Enabled = bikes.SelectedIndex >= 0;
-            if (bikes.SelectedItem is BikeChoice selectedBike && settings.SelectedBikeName != selectedBike.Device.PropertyFriendlyName)
+            if (bikes.SelectedItem is BikeChoice selectedBike && settings.SelectedBikeName != selectedBike.Device.Name)
             {
-                settings.SelectedBikeName = selectedBike.Device.PropertyFriendlyName;
+                settings.SelectedBikeName = selectedBike.Device.Name;
                 settings.Save();
             }
         };
@@ -290,26 +291,24 @@ internal sealed class ConnectionForm : Form
     {
         refresh.Enabled = false;
         connect.Enabled = false;
-        status.Text = "Looking for bikes known to Windows…";
+        status.Text = "Looking for Bluetooth LE devices known to Windows…";
         try
         {
-            var selectedPath = (bikes.SelectedItem as BikeChoice)?.Device.DevicePath;
-            var devices = await Task.Run(() => KettlerDevices.GetBLEDevices()
-                .Where(device => !string.IsNullOrWhiteSpace(device.PropertyFriendlyName))
-                .DistinctBy(device => device.DevicePath)
-                .OrderBy(device => device.PropertyFriendlyName)
-                .Select(device => new BikeChoice(device)).ToArray());
+            var selectedId = (bikes.SelectedItem as BikeChoice)?.Device.Id;
+            var devices = (await deviceDiscovery.DiscoverAsync())
+                .Select(device => new BikeChoice(device))
+                .ToArray();
 
             Console.WriteLine($"Bluetooth | {devices.Length} device(s) known to Windows.");
             bikes.Items.Clear();
             bikes.Items.AddRange(devices);
-            int selected = Array.FindIndex(devices, choice => choice.Device.DevicePath == selectedPath);
+            int selected = Array.FindIndex(devices, choice => choice.Device.Id == selectedId);
             if (selected < 0)
                 selected = Array.FindIndex(devices, choice =>
-                    string.Equals(choice.Device.PropertyFriendlyName, settings.SelectedBikeName, StringComparison.OrdinalIgnoreCase));
+                    string.Equals(choice.Device.Name, settings.SelectedBikeName, StringComparison.OrdinalIgnoreCase));
             if (selected < 0)
                 selected = Array.FindIndex(devices, choice =>
-                    string.Equals(choice.Device.PropertyFriendlyName, "RACER S", StringComparison.OrdinalIgnoreCase));
+                    string.Equals(choice.Device.Name, "RACER S", StringComparison.OrdinalIgnoreCase));
             bikes.SelectedIndex = selected;
             status.Text = devices.Length == 0
                 ? "No Bluetooth LE devices known to Windows."
@@ -363,11 +362,11 @@ internal sealed class ConnectionForm : Form
         {
             await Task.Run(async () =>
             {
-                using var bike = await RacerSBike.ConnectAsync(choice.Device, write, stop.Token);
+                using var bike = await RacerSBike.ConnectAsync(choice.Device.CreateDevice(), write, stop.Token);
                 stop.Token.ThrowIfCancellationRequested();
                 peerProgress.Report(new BridgePeerUpdate("physical-bike", "Physical Bluetooth bike",
-                    $"Connected — {choice.Device.PropertyFriendlyName}" +
-                    (string.IsNullOrWhiteSpace(choice.Device.PropertyBTAddress) ? string.Empty : $" — BLE {choice.Device.PropertyBTAddress}"),
+                    $"Connected — {choice.Device.Name}" +
+                    (string.IsNullOrWhiteSpace(choice.Device.BluetoothAddress) ? string.Empty : $" — BLE {choice.Device.BluetoothAddress}"),
                     HardwareOn: true, ApplicationConnected: false));
                 peerProgress.Report(new BridgePeerUpdate("bike-commands", "Racer S controls",
                     bike.UseNetworkButtons ? "Waiting for the app" : "Unavailable in read-only mode",

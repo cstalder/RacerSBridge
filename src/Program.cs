@@ -1,4 +1,5 @@
 using System.Globalization;
+using BleBridge.Net.InfoStaDev;
 
 internal static class Program
 {
@@ -11,7 +12,7 @@ internal static class Program
         if (!SafetyNotice.Confirm(settings))
             return;
 
-        using var window = new ConnectionForm(settings);
+        using var window = new ConnectionForm(settings, new BLEDeviceDiscovery());
         var originalOut = Console.Out;
         var originalError = Console.Error;
 

@@ -22,7 +22,7 @@ Le `LogWriter` horodate chaque ligne affichée et chaque ligne du fichier journa
 
 La version publiée est la propriété `Version` de `src/RacerSBridge.csproj`. Une release MSI est déclenchée en poussant une balise `vX.Y.Z` identique à cette valeur. Le workflow `.github/workflows/release.yml` vérifie la version, exécute les tests, publie l’application autonome Windows x64, construit le MSI WiX et le joint à une GitHub Release. Le MSI est renommé `RacerSBridge-vX.Y.Z-x64.msi`; la description de la release contient aussi un lien direct de téléchargement.
 
-Au démarrage, `LatestReleaseChecker` interroge l’API publique des releases GitHub. Si une version supérieure est publiée, l’interface affiche un lien vers sa release (qui contient le MSI). La requête expire après cinq secondes; un échec réseau est écrit dans le journal et ne bloque pas la connexion au vélo.
+Au démarrage, `LatestReleaseChecker` interroge l’API publique des releases GitHub. Si une version supérieure est publiée, l’interface affiche un lien vers sa release (qui contient le MSI). La requête expire après cinq secondes; un HTTP 404 signifie qu’aucune release n’est encore publiée et n’est pas journalisé comme une erreur. Les autres échecs réseau sont écrits dans le journal et ne bloquent pas la connexion au vélo.
 
 La liste « Devices and connections » affiche le vélo BLE réellement connecté avec les champs d’identité lisibles (fabricant, modèle, numéro de série et révisions), puis les clients DIRCON connectés avec leur adresse IP. La ligne « Racer S controls » apparaît dès que le vélo est connecté; son voyant App passe au vert quand le simulateur s’abonne au canal de commandes `0002` ou `0004`. Le voyant « On » est vert quand le lien BLE réel du vélo est actif et rouge après son échec ou sa déconnexion. Le voyant « App » est vert après une négociation DIRCON valide ou un abonnement confirmé par l’application; il est rouge quand l’application est déconnectée. Un tiret gris signifie que le voyant ne s’applique pas à cette ligne. Les abonnements reçus du simulateur sont affichés avec les noms et UUID exacts : Indoor Bike Data (`0x2AD2`) dans FTMS (`0x1826`), Cycling Power Measurement (`0x2A63`) dans Cycling Power (`0x1818`), CSC Measurement (`0x2A5B`) dans Cycling Speed and Cadence (`0x1816`), et les canaux de commande. Le Racer S physique fournit les mesures Kettler et expose aussi son service CSC natif; les données `0x2A5B` sont relayées octet pour octet vers le simulateur, sans reconstruire les révolutions. Les abonnements sont retirés de la liste à la déconnexion du client.
 
@@ -43,7 +43,7 @@ La première validation avec des mesures simulées a confirmé la découverte du
 
 ## Réutiliser BleBridge.NET
 
-Brancher le simulateur sur le pilote Bluetooth existant. Utiliser `src/BleBridge.NET/BLEGattService/KETTLERService.cs` pour lire `CurrentPowerAsync()` et `RPMAsync()`. Activer les écritures avec `SecuredCommandKettlerAsync(EnableWriteOperations)`, puis passer les watts cibles à `SetPowerAsync()`. Utiliser le fournisseur BLE existant pour découvrir et ouvrir la console. Le sample `samples/KettlerRacerS/MainViewModel.cs` donne un exemple de la séquence d’initialisation.
+Brancher le simulateur sur le pilote Bluetooth existant. Utiliser `src/BleBridge.NET/BLEGattService/KETTLERService.cs` pour lire `CurrentPowerAsync()` et `RPMAsync()`. Activer les écritures avec `SecuredCommandKettlerAsync(EnableWriteOperations)`, puis passer les watts cibles à `SetPowerAsync()`. Pour la consigne, utiliser l’écriture avec réponse si elle est annoncée, sinon l’écriture sans réponse si c’est la seule capacité disponible. Utiliser le fournisseur BLE existant pour découvrir et ouvrir la console. Le sample `samples/KettlerRacerS/MainViewModel.cs` donne un exemple de la séquence d’initialisation.
 
 Garder la connexion BLE dans BleBridge.NET et la conversion des trames DIRCON/FTMS dans le simulateur. Vérifier le résultat de l’initialisation et la réaction du vélo à une consigne avant de brancher la pente.
 
@@ -57,7 +57,7 @@ Garder la connexion BLE dans BleBridge.NET et la conversion des trames DIRCON/FT
 
 ## Mode Racer S
 
-Le sample utilise le fournisseur BLE InfoStaDev de BleBridge.NET, comme KettlerRacerIAWithLib. Allumer le Racer S avant de connecter le wrapper. Avec les écritures autorisées, le wrapper applique la cible du parcours dès que la pente et le rapport sont connus. Il utilise provisoirement 30 W si la pente arrive avant le rapport.
+`ConnectionForm` dépend de `IBLEDeviceDiscovery` et `BLEDeviceCandidate`, définis dans BleBridge.NET. Les fournisseurs `BleBridge.Net.InfoStaDev.BLEDeviceDiscovery` et `BleBridge.Net.InTheHand.BluetoothLE.BLEDeviceDiscovery` implémentent cette interface; l’application choisit InfoStaDev. Chaque candidat porte ses informations d’affichage et sait créer une session `IBLEDevice` pour l’appareil sélectionné. La découverte InfoStaDev s’exécute hors du thread UI. Allumer le Racer S avant de connecter le wrapper. Avec les écritures autorisées, le wrapper applique la cible du parcours dès que la pente et le rapport sont connus. Il utilise provisoirement 30 W si la pente arrive avant le rapport.
 
 ```powershell
 dotnet run

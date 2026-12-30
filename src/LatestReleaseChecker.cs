@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
@@ -13,6 +14,9 @@ internal static class LatestReleaseChecker
     internal static async Task<LatestRelease?> CheckAsync(CancellationToken cancellationToken = default)
     {
         using var response = await Client.GetAsync(ApiUri, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+
         response.EnsureSuccessStatusCode();
         await using var content = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var document = await JsonDocument.ParseAsync(content, cancellationToken: cancellationToken);

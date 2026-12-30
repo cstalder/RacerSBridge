@@ -1,5 +1,3 @@
-using BleApi.Discover.net.DataContracts;
-using KettlerDevice = BleBridge.Net.InfoStaDev.BleDevice.BLEDevice;
 using BleBridge.NET;
 using BleBridge.NET.BleDevice;
 using BleBridge.NET.BLEGattService;
@@ -22,12 +20,11 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
     private int? lastTarget;
     private readonly List<(IBLEGattCharacteristic Characteristic, BLEGattValueChangedEventHandler Handler)> subscriptions = [];
 
-    internal static async Task<RacerSBike> ConnectAsync(BthLeDeviceInfo selectedDevice, bool write, CancellationToken token)
+    internal static async Task<RacerSBike> ConnectAsync(IBLEDevice selectedDevice, bool write, CancellationToken token)
     {
-        IBLEDevice? device = null;
+        IBLEDevice? device = selectedDevice;
         try
         {
-            device = new KettlerDevice(selectedDevice);
             if (!await device.InitializeAsync())
                 throw new InvalidOperationException("Could not initialize BLE.");
 
@@ -35,8 +32,10 @@ internal sealed class RacerSBike(IBLEDevice device, KETTLERService service, bool
                 ?? throw new InvalidOperationException("Kettler BLE service not found.");
             var service = profile.KettlerService;
             await service.ConnectAsync();
-            if (write && service.PowerCharacteristic?.IsWritable != true)
-                throw new InvalidOperationException("Power target writes unavailable.");
+            var powerTarget = service.PowerCharacteristic;
+            Console.WriteLine($"Kettler | Power target write capabilities: with response={powerTarget?.IsWritable == true}, without response={powerTarget?.IsWritableWithoutResponse == true}.");
+            if (write && (powerTarget is null || (!powerTarget.IsWritable && !powerTarget.IsWritableWithoutResponse)))
+                throw new InvalidOperationException("Power target does not advertise a supported write mode.");
 
             if (write && !await service.SecuredCommandKettlerAsync(KETTLERSecuredCommands.EnableWriteOperations))
                 throw new InvalidOperationException("The console refused to enable writes.");
