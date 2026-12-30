@@ -5,19 +5,53 @@
            Version="$(var.ProductVersion)"
            UpgradeCode="B8C76E3A-63CE-4E71-A877-F3D7624E729A"
            Scope="perMachine">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Racer S Bridge is already installed." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Racer S Bridge is already installed." />
+    <Icon Id="RacerSBridgeIcon" SourceFile="..\src\RacerSBridge.ico" />
+    <Property Id="ARPPRODUCTICON" Value="RacerSBridgeIcon" />
     <MediaTemplate EmbedCab="yes" />
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="RacerSBridge" />
     </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="Racer S Bridge" />
+    </StandardDirectory>
+    <StandardDirectory Id="DesktopFolder" />
     <Feature Id="MainFeature" Title="Racer S Bridge" Level="1">
       <ComponentGroupRef Id="PublishedFiles" />
+      <ComponentGroupRef Id="ApplicationShortcuts" />
     </Feature>
   </Package>
 
   <Fragment>
     <ComponentGroup Id="PublishedFiles" Directory="INSTALLFOLDER">
       <Files Include="$(var.PublishDir)\**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="ApplicationShortcuts">
+      <Component Id="RacerSBridgeShortcuts" Directory="INSTALLFOLDER" Guid="*">
+        <Shortcut Id="StartMenuShortcut"
+                  Directory="ApplicationProgramsFolder"
+                  Name="Racer S Bridge"
+                  Target="[INSTALLFOLDER]RacerSBridge.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="RacerSBridgeIcon"
+                  IconIndex="0" />
+        <Shortcut Id="DesktopShortcut"
+                  Directory="DesktopFolder"
+                  Name="Racer S Bridge"
+                  Target="[INSTALLFOLDER]RacerSBridge.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="RacerSBridgeIcon"
+                  IconIndex="0" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKLM"
+                       Key="Software\cstalder\RacerSBridge"
+                       Name="Installed"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
     </ComponentGroup>
   </Fragment>
 </Wix>

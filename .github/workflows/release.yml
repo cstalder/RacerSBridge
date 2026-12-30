@@ -45,6 +45,17 @@ jobs:
           Copy-Item $msi.FullName $releaseMsi
           $downloadUrl = "https://github.com/cstalder/RacerSBridge/releases/download/$tag/$assetName"
           $notes = @"
+          ## Nouveautés
+
+          - Connexion BLE au Kettler Racer S et mesures exposées via FTMS et DIRCON.
+          - Relais des palettes gauche et droite du vélo vers les applications compatibles lorsque **Allow writes** est activé.
+
+          ## Compatibilité
+
+          - **Rouvy :** fonctionne bien en local.
+          - **MyWhoosh et Zwift :** tests en cours, compatibilité non confirmée.
+          - **Réseau :** pas encore testé.
+
           ## Installer Windows x64
 
           [Télécharger Racer S Bridge ($tag)]($downloadUrl)
